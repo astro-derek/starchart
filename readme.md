@@ -176,8 +176,8 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 - `data/`: repository-local runtime input data
 - `docs/`: supporting operational documentation
 - `docs/PRINT_PRESETS_PLAN.md`: follow-up implementation plan for named paper sizes, themes, and print-tuning work
-- `MODERNIZATION_PLAN.md`: active modernization tracker and completion log
-- `WEB_PORT_PLAN.md`: separate future browser-port planning document
+- `docs/MODERNIZATION_PLAN.md`: active modernization tracker and completion log
+- `docs/WEB_PORT_PLAN.md`: separate future browser-port planning document
 - `starchart/`: package code
 - `starchart/assets/fonts/`: bundled runtime font assets
 - `scripts/`: cross-platform helper scripts that are still part of the active workflow
@@ -187,7 +187,7 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 ## Notes
 
 - The legacy `utils/` directory has been retired.
-- The browser rewrite remains a separate future option in `WEB_PORT_PLAN.md`.
+- The browser rewrite remains a separate future option in `docs/WEB_PORT_PLAN.md`.
 - See `docs/DATA_WORKFLOW.md` for the current operational workflow and the remaining provenance gaps.
 - `data/doubles.txt` and `data/doubles2.txt` are being retained for now as potential future inputs for double-star rendering.
 
