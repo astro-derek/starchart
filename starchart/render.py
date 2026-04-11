@@ -1,0 +1,497 @@
+from __future__ import annotations
+
+import math
+
+from PIL import Image, ImageDraw
+
+from starchart.presets import resolve_theme
+from starchart.projections import get_coords
+from starchart.render_catalog import is_multiple_star
+from starchart.resources import get_text_size
+from starchart.sky_data import load_boundaries, load_figures, load_names
+from starchart.terminal import console, progress
+
+ONE_TWELFTH = 1 / 12
+RADIANS = math.pi / 180
+
+NGC_HALF_WIDTH = 10
+NGC_HALF_HEIGHT = 5
+ECLIPTIC_MARKER_RADIUS = 3
+POLAR_GUIDE_DEC_OFFSET = 1
+POLAR_GUIDE_HALF_TURN_HOURS = 12
+POLAR_GUIDE_QUARTER_TURN_HOURS = 6
+NGC_LABEL_Y_OFFSET = 9
+DECLINATION_GRID_LABEL_STEP = 12
+DECLINATION_GRID_STEP = 10
+DECLINATION_TICK_HALF_WIDTH_HOURS = 0.025
+RA_GRID_LABEL_STEP = 10
+RA_GRID_TICK_STEP = 10
+RA_TICK_HALF_HEIGHT_DEGREES = 0.2
+LABEL_SEARCH_ANGLE_STEP = 5
+
+
+def draw_chart(data, ngc, args, runtime):
+    theme = resolve_theme(args.theme)
+    canvas_width = math.trunc(args.width * args.factor)
+    canvas_height = math.trunc(args.height * args.factor)
+    image = Image.new("RGBA", (canvas_width, canvas_height), theme.background)
+
+    chart = ImageDraw.Draw(image)
+    width, height = image.size
+    chart.rectangle((0, 0, width - 1, height - 1), outline=theme.frame)
+    chart.text(
+        (20, 20),
+        "Copyright 2020, Derek Potter",
+        font=runtime.fonts.copyright_font,
+        fill=theme.label,
+    )
+
+    if args.grid:
+        console("plotting dec lines...")
+        draw_declination_lines(chart, args, runtime, theme)
+
+        console("plotting ra lines...")
+        draw_ra_lines(chart, args, runtime, theme)
+
+    if args.borders:
+        console("plotting constellation borders...")
+        draw_borders(chart, args, runtime, theme)
+
+    if args.figures:
+        console("plotting constellation figures...")
+        if args.type == "polar":
+            draw_polar_figures(chart, args, runtime, theme)
+        elif args.type == "stereo":
+            draw_ra_figures(chart, args, runtime, theme)
+
+    draw_ecliptic(chart, args, theme)
+
+    if args.names:
+        console("plotting constellation names...")
+        draw_names(chart, args, runtime, theme)
+
+    console("plotting ngc objects...")
+    draw_ngc(chart, ngc, args, runtime, theme)
+
+    console("plotting star positions...")
+    draw_stars(chart, data, args, runtime, theme)
+
+    if args.type == "polar":
+        point = get_coords(
+            args.ra - POLAR_GUIDE_HALF_TURN_HOURS,
+            args.dec - POLAR_GUIDE_DEC_OFFSET,
+            args.projection_context,
+        )
+        point2 = get_coords(args.ra, args.dec - POLAR_GUIDE_DEC_OFFSET, args.projection_context)
+        chart.line(
+            [(point["x"], point["y"]), (point["x"], point2["y"])],
+            fill=theme.coordinates,
+            width=args.tick_width,
+        )
+        point = get_coords(
+            args.ra - POLAR_GUIDE_QUARTER_TURN_HOURS,
+            args.dec - POLAR_GUIDE_DEC_OFFSET,
+            args.projection_context,
+        )
+        point2 = get_coords(
+            args.ra + POLAR_GUIDE_QUARTER_TURN_HOURS,
+            args.dec - POLAR_GUIDE_DEC_OFFSET,
+            args.projection_context,
+        )
+        chart.line(
+            [(point["x"], point["y"]), (point2["x"], point["y"])],
+            fill=theme.coordinates,
+            width=args.tick_width,
+        )
+
+    if args.labels:
+        draw_labels(chart, image, ngc, data, args, runtime, theme)
+
+    console("finished drawing.")
+    return image
+
+
+def draw_ngc(chart, ngc, args, runtime, theme):
+    count = 0
+    drawn = 0
+    for row in ngc:
+        if row.mag <= args.ngc_max or row.name.startswith("M"):
+            drawn += 1
+            point = row.point
+            x0 = point.x - NGC_HALF_WIDTH * args.scaleR
+            y0 = point.y - NGC_HALF_HEIGHT * args.scaleR
+            x1 = point.x + NGC_HALF_WIDTH * args.scaleR
+            y1 = point.y + NGC_HALF_HEIGHT * args.scaleR
+            chart.ellipse((x0, y0, x1, y1), outline=theme.ink)
+        count += 1
+        progress(runtime, count, len(ngc))
+    console(f"drew {drawn} ngc objects")
+
+
+def draw_stars(chart, data, args, runtime, theme):
+    count = 0
+    for row in data:
+        point = row.point
+        radius = calc_rad(row.mag)
+
+        x0 = point.x - radius * args.scaleR
+        y0 = point.y - radius * args.scaleR
+        x1 = point.x + radius * args.scaleR
+        y1 = point.y + radius * args.scaleR
+        chart.ellipse((x0, y0, x1, y1), fill=theme.ink, outline=theme.outline)
+
+        if is_multiple_star(row.prox) and radius >= 2:
+            center_y = y0 + ((y1 - y0) / 2)
+            chart.line((x0 - 1, center_y, x1 + 1, center_y), fill=theme.ink)
+        count += 1
+        progress(runtime, count, len(data))
+    console(f"drew {len(data)} stars")
+
+
+def draw_labels(chart, image, ngc, data, args, runtime, theme):
+    count = 0
+    console("writing star labels...")
+    for row in data:
+        if row.name and args.labels and row.mag <= args.labelLimit:
+            radius = float(calc_rad(row.mag)) * args.scaleR
+            point = find_free(
+                row.point,
+                row.name,
+                row.font,
+                image,
+                radius,
+                row.hip,
+                args.rmax,
+                theme.label,
+            )
+            if point:
+                chart.text((point["x"], point["y"]), row.name, font=row.font, fill=theme.label)
+        count += 1
+        progress(runtime, count, len(data))
+
+    console("writing ngc labels...")
+    count = 0
+    for row in ngc:
+        if row.mag <= args.ngc_max or row.name.startswith("M"):
+            if row.name:
+                point = find_free(
+                    row.point,
+                    row.name,
+                    row.font,
+                    image,
+                    NGC_HALF_WIDTH * args.scaleR,
+                    "",
+                    args.rmax,
+                    theme.label,
+                )
+                if point:
+                    chart.text(
+                        (point["x"], point["y"] + NGC_LABEL_Y_OFFSET),
+                        row.name,
+                        font=row.font,
+                        fill=theme.label,
+                    )
+        count += 1
+        progress(runtime, count, len(ngc))
+
+
+def draw_ecliptic(chart, args, theme):
+    angle_ecliptic = 23.43929
+    sineps = math.sin(RADIANS * angle_ecliptic)
+    previous = None
+
+    for degree in range(1, 360):
+        ra = float(degree) / 12
+        dec = math.asin(sineps * math.sin(ra * RADIANS * 15)) * (180 / math.pi)
+        point = get_coords(ra, dec, args.projection_context)
+        if not point:
+            continue
+
+        x0 = point["x"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
+        y0 = point["y"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
+        x1 = point["x"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
+        y1 = point["y"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
+        chart.ellipse((x0, y0, x1, y1), fill=theme.ecliptic)
+
+        if previous:
+            chart.line(
+                [(point["x"], point["y"]), (previous["x"], previous["y"])],
+                fill=theme.ecliptic,
+                width=args.ecliptic_line_width,
+            )
+
+        previous = point
+
+
+def draw_borders(chart, args, runtime, theme):
+    boundaries = load_boundaries()
+    current = ""
+    previous = None
+    count = len(boundaries)
+    for index, row in enumerate(boundaries, start=1):
+        coords = get_coords(row["ra"], row["dec"], args.projection_context)
+        if coords and previous and row["con"] == current:
+            chart.line(
+                [(previous["x"], previous["y"]), (coords["x"], coords["y"])],
+                fill=theme.con_borders,
+                width=args.con_line_width,
+            )
+        current = row["con"]
+        previous = coords
+        progress(runtime, index, count)
+
+
+def draw_polar_figures(chart, args, runtime, theme):
+    lines = load_figures()
+    count = 0
+    for row in lines:
+        start = get_coords(row["startRa"], row["startDec"], args.projection_context)
+        if row["startDec"] > -60 and row["endDec"] > -60 and start is not None:
+            end = get_coords(row["endRa"], row["endDec"], args.projection_context)
+            if end is not None:
+                chart.line(
+                    [(start["x"], start["y"]), (end["x"], end["y"])],
+                    fill=theme.constellations,
+                    width=args.figure_line_width,
+                )
+        count += 1
+        progress(runtime, count, len(lines))
+
+
+def draw_ra_figures(chart, args, runtime, theme):
+    lines = load_figures()
+    count = 0
+    for row in lines:
+        start = get_coords(row["startRa"], row["startDec"], args.projection_context)
+        if row["startRa"] > args.ra - 3 and row["endRa"] < args.ra + 3 and start is not None:
+            end = get_coords(row["endRa"], row["endDec"], args.projection_context)
+            if end is not None:
+                chart.line(
+                    [(start["x"], start["y"]), (end["x"], end["y"])],
+                    fill=theme.constellations,
+                    width=args.figure_line_width,
+                )
+        count += 1
+        progress(runtime, count, len(lines))
+
+
+def draw_names(chart, args, runtime, theme):
+    names = load_names()
+    count = 0
+    for name in names:
+        coords = get_coords(name["ra"], name["dec"], args.projection_context)
+        if coords:
+            chart.text(
+                (coords["x"], coords["y"]),
+                name["name"],
+                font=runtime.fonts.con_font,
+                fill=theme.con_label,
+            )
+        count += 1
+        progress(runtime, count, len(names))
+
+
+def draw_declination_lines(chart, args, runtime, theme):
+    label_step = DECLINATION_GRID_LABEL_STEP
+    start_dec = -90
+    end_dec = 90
+    step = DECLINATION_GRID_STEP
+    if args.type == "stereo":
+        start_dec = -60
+        end_dec = 61
+        start_ra = args.ra - 3
+        end_ra = args.ra + 3.05
+    elif args.type == "gnomonic":
+        start_dec = math.trunc(args.dec - 20)
+        end_dec = math.trunc(args.dec + 20)
+        start_ra = args.ra - 1
+        end_ra = args.ra + 1
+    else:
+        if args.dec == 90:
+            start_dec = 50
+            end_dec = 89
+        elif args.dec == -90:
+            start_dec = -80
+            end_dec = -49
+        start_ra = 0
+        end_ra = 24
+
+    count = end_dec - start_dec
+
+    for dec in range(start_dec, end_dec, step):
+        ra = start_ra
+        previous = None
+        tick = 0
+        while ra <= end_ra:
+            point = get_coords(ra, dec, args.projection_context)
+            if point and previous:
+                chart.line(
+                    [(previous["x"], previous["y"]), (point["x"], point["y"])],
+                    fill=theme.coordinates,
+                    width=args.tick_width,
+                )
+            if tick % label_step == 0:
+                hour = round(ra, 0)
+                if hour < 0:
+                    hour = 24 + hour
+            ra += float(ONE_TWELFTH)
+            tick += 1
+            previous = point
+
+    completed = 0
+    for dec in range(start_dec, end_dec):
+        ra = start_ra
+        previous = None
+        while ra <= end_ra:
+            point = get_coords(ra - DECLINATION_TICK_HALF_WIDTH_HOURS, dec, args.projection_context)
+            point2 = get_coords(ra + DECLINATION_TICK_HALF_WIDTH_HOURS, dec, args.projection_context)
+            if point and point2 and previous:
+                chart.line(
+                    [(point["x"], point["y"]), (point2["x"], point2["y"])],
+                    fill=theme.coordinates,
+                    width=args.tick_width,
+                )
+            previous = point2
+            ra += 1
+        completed += 1
+        progress(runtime, completed, count)
+
+
+def draw_ra_lines(chart, args, runtime, theme):
+    start_ra = 0
+    end_ra = 24
+    label_step = RA_GRID_LABEL_STEP
+    start_dec = 0
+    end_dec = 0
+    step = RA_TICK_HALF_HEIGHT_DEGREES
+
+    if args.type == "stereo":
+        start_ra = args.ra - 3
+        end_ra = args.ra + 3
+        start_dec = -60
+        end_dec = 61
+    elif args.type == "gnomonic":
+        start_ra = args.ra - 1
+        end_ra = args.ra + 1
+        start_dec = math.floor(args.dec - 20)
+        end_dec = math.ceil(args.dec + 20)
+        label_step = 1
+    elif args.type == "polar":
+        if args.dec == 90:
+            start_dec = 50
+            end_dec = 81
+        elif args.dec == -90:
+            start_dec = -80
+            end_dec = -49
+
+    tick_total = max(1, int(round((end_ra - start_ra) / ONE_TWELFTH)) + 1)
+    ra = start_ra
+    while ra <= end_ra:
+        previous = None
+        for dec in range(start_dec, end_dec):
+            point = get_coords(float(ra), float(dec), args.projection_context)
+            if point and previous:
+                chart.line(
+                    [(previous["x"], previous["y"]), (point["x"], point["y"])],
+                    fill=theme.coordinates,
+                    width=args.tick_width,
+                )
+                if dec % label_step == 0:
+                    chart.text(
+                        (point["x"] + 10, point["y"] + 10),
+                        f"{dec}\u00b0",
+                        font=runtime.fonts.arial,
+                        fill=theme.coordinates,
+                    )
+            previous = point
+        ra += 1
+
+    count = 0
+    ra = start_ra
+    while ra <= end_ra:
+        for dec in range(start_dec, end_dec, RA_GRID_TICK_STEP):
+            point = get_coords(float(ra), float(dec - step), args.projection_context)
+            point2 = get_coords(float(ra), float(dec + step), args.projection_context)
+            if point and point2:
+                chart.line(
+                    [(point["x"], point["y"]), (point2["x"], point2["y"])],
+                    fill=theme.coordinates,
+                    width=args.tick_width,
+                )
+        count += 1
+        ra += ONE_TWELFTH
+        progress(runtime, count, tick_total)
+    progress(runtime, tick_total, tick_total)
+
+
+def find_free(point, text, font, image, radius, hip, rmax, label_color):
+    del hip
+    free = False
+    x_pos = point.x
+    y_pos = point.y
+    metrics = get_text_size(font, text)
+    width, height = image.size
+
+    while not free:
+        radius += 1
+        if radius > rmax:
+            return None
+        for angle in range(0, 360, LABEL_SEARCH_ANGLE_STEP):
+            x_pos = math.trunc(point.x + radius * float(math.cos(angle * RADIANS)))
+            y_pos = math.trunc(point.y + radius * float(math.sin(angle * RADIANS)))
+            if x_pos < point.x:
+                x_pos -= metrics[0]
+
+            for test_x in range(x_pos, x_pos + metrics[0]):
+                for test_y in range(y_pos, y_pos + metrics[1]):
+                    if test_x >= width or test_y >= height or test_x <= 0 or test_y <= 0:
+                        break
+
+                    pixel = image.getpixel((test_x, test_y))
+                    if pixel[:4] == label_color:
+                        free = False
+                        break
+                    if (pixel[0] != 0 or pixel[1] != 0 or pixel[2] != 0) and pixel[3] != 0:
+                        free = True
+                    else:
+                        free = False
+                        break
+
+                if not free:
+                    break
+            if free:
+                break
+
+    return {"x": x_pos, "y": y_pos}
+
+
+def calc_rad(mag):
+    if mag >= 12:
+        return 0.5
+    if mag >= 11:
+        return 0.75
+    if mag >= 10:
+        return 1
+    if mag >= 9:
+        return 1.25
+    if mag >= 8:
+        return 1.5
+    if mag >= 7:
+        return 1.75
+    if mag >= 6:
+        return 2
+    if mag >= 5:
+        return 2.5
+    if mag >= 4:
+        return 3
+    if mag >= 3:
+        return 4
+    if mag >= 2:
+        return 5
+    if mag >= 1:
+        return 6
+    if mag >= 0:
+        return 7
+    if mag >= -1:
+        return 8
+    return 10

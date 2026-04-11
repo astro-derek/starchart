@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starchart"
+version = "0.1.0"
+description = "Legacy star chart generator being modernized for Python 3"
+readme = "readme.md"
+requires-python = ">=3.11"
+dependencies = [
+    "Pillow>=10,<12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pre-commit>=4,<5",
+    "pytest>=8,<9",
+    "ruff>=0.11,<0.12",
+]
+
+[project.scripts]
+starchart = "starchart.app:main"
+
+[tool.setuptools]
+packages = ["starchart"]
+
+[tool.setuptools.package-data]
+starchart = ["assets/fonts/*.ttf"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["starchart"]

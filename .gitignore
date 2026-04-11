@@ -1,2 +1,9 @@
-./data/tycho2_abbr_new2.dat
-**.png
+data/tycho2_abbr_new2.dat
+.DS_Store
+.venv/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+__pycache__/
+*.py[cod]
+generated/

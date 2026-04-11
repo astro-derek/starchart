@@ -1,0 +1,249 @@
+from __future__ import annotations
+
+import argparse
+import sys
+
+from starchart.catalog import resolve_repo_path
+from starchart.models import ChartSettings
+from starchart.presets import (
+    PAGE_SIZES,
+    THEMES,
+    render_defaults_for_page_size,
+    resolve_page_dimensions,
+)
+from starchart.resources import resolve_output_path
+
+DEFAULT_A4_WIDTH = 8.27
+DEFAULT_A4_HEIGHT = 11.69
+
+PAGE_SIZE_OPTION_NAMES = ("--page-size",)
+WIDTH_OPTION_NAMES = ("-W", "--width")
+HEIGHT_OPTION_NAMES = ("-H", "--height")
+DPI_OPTION_NAMES = ("--dpi",)
+SCALE_OPTION_NAMES = ("-S", "--scaleR")
+FACTOR_OPTION_NAMES = ("-F", "--factor")
+LABEL_LIMIT_OPTION_NAMES = ("-l", "--labelLimit")
+CON_FONT_OPTION_NAMES = ("--con_font",)
+BAYER_FONT_OPTION_NAMES = ("--bayer_font",)
+HIP_FONT_OPTION_NAMES = ("--hip_font",)
+NGC_FONT_OPTION_NAMES = ("--ngc_font",)
+FIGURE_LINE_WIDTH_OPTION_NAMES = ("--figure_line_width",)
+CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width",)
+ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width",)
+TICK_WIDTH_OPTION_NAMES = ("--tick_width",)
+LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "-t",
+        "--type",
+        choices=["stereo", "polar", "gnomonic"],
+        default="stereo",
+        help="type of projection to use for the chart",
+    )
+    parser.add_argument(
+        "-r", "--ra", type=float, default=6, help="center of the chart in right ascension"
+    )
+    parser.add_argument(
+        "-d", "--dec", type=float, default=0, help="center of the chart in declination"
+    )
+    parser.add_argument("-f", "--fov", type=float, default=5, help="fov for gnomonic projection")
+
+    parser.add_argument(
+        "-m", "--mag", type=float, default=9, help="lowest magnitude stars to chart"
+    )
+    parser.add_argument(
+        "-l",
+        "--labelLimit",
+        type=float,
+        default=6,
+        help="only display labels on stars brighter than this",
+    )
+
+    parser.add_argument(
+        "-c",
+        "--catalogue",
+        default="data/tycho2_abbr_new2.dat",
+        help="catalogue to use for the query",
+    )
+    parser.add_argument(
+        "--catalog_format",
+        choices=["auto", "text", "binary"],
+        default="auto",
+        help="catalog format for render-time star loading",
+    )
+    parser.add_argument(
+        "-L", "--labels", action="store_false", default=True, help="draw labels on objects"
+    )
+    parser.add_argument(
+        "-G", "--grid", action="store_false", default=True, help="draw coordinate grid"
+    )
+    parser.add_argument(
+        "-B",
+        "--borders",
+        action="store_false",
+        default=True,
+        help="draw constellation border lines",
+    )
+    parser.add_argument(
+        "--figures", action="store_false", default=True, help="draw constellation figures"
+    )
+    parser.add_argument(
+        "-N", "--names", action="store_false", default=True, help="draw constellation names"
+    )
+
+    parser.add_argument(
+        "-W", "--width", type=float, default=DEFAULT_A4_WIDTH, help="width of the chart"
+    )
+    parser.add_argument(
+        "-H", "--height", type=float, default=DEFAULT_A4_HEIGHT, help="height of the chart"
+    )
+    parser.add_argument(
+        "--page-size",
+        dest="page_size",
+        choices=sorted(PAGE_SIZES),
+        default=None,
+        help="named paper size preset such as A0, A1, A2, A3, or A4",
+    )
+    parser.add_argument(
+        "--orientation",
+        choices=["portrait", "landscape"],
+        default="portrait",
+        help="page orientation when using --page-size",
+    )
+    parser.add_argument("-S", "--scaleR", type=float, default=1, help="scale factor for objects")
+    parser.add_argument(
+        "-F", "--factor", type=float, default=3, help="size multiplier for drawing chart"
+    )
+
+    parser.add_argument("-q", "--query", default=None, help="query the data files")
+    parser.add_argument(
+        "-p", "--process", default=False, action="store_true", help="quit query on first result"
+    )
+    parser.add_argument(
+        "-ff",
+        "--filter",
+        default=False,
+        action="store_true",
+        help="filter stars outside the bounds",
+    )
+    parser.add_argument(
+        "-n", "--ngc", default=False, action="store_true", help="only query ngc catalogue"
+    )
+    parser.add_argument(
+        "-o",
+        "--queryonly",
+        default=True,
+        action="store_false",
+        help="draw the chart aswell - centered on the first result",
+    )
+
+    parser.add_argument(
+        "--ngc_max", type=float, default=9, help="limiting magnitude for ngc objects"
+    )
+    parser.add_argument("--rmax", type=float, default=50, help="max distance of label from object")
+    parser.add_argument("--dpi", type=float, default=300, help="dots per inch for image")
+
+    parser.add_argument(
+        "--con_font", type=int, default=64, help="size of font used for constellation labels"
+    )
+    parser.add_argument(
+        "--bayer_font",
+        type=int,
+        default=14,
+        help="size of font used for stars identified by bayer / flamsteed",
+    )
+    parser.add_argument(
+        "--hip_font", type=int, default=12, help="size of font used for hipparchos ids"
+    )
+    parser.add_argument(
+        "--ngc_font", type=int, default=12, help="size of font used for ngc object labels"
+    )
+
+    parser.add_argument("--out", default=None, help="filename for output")
+
+    parser.add_argument("--figure_line_width", type=int, default=1, help="width for figure lines")
+    parser.add_argument("--con_line_width", type=int, default=1, help="width for border lines")
+    parser.add_argument("--ecliptic_line_width", type=int, default=1, help="width for ecliptic")
+    parser.add_argument("--tick_width", type=int, default=1, help="width for tick lines")
+
+    parser.add_argument(
+        "--show_hip",
+        action="store_true",
+        default=False,
+        help="show hip number if no flamsteed or bayer name",
+    )
+    parser.add_argument(
+        "--theme",
+        choices=sorted(THEMES),
+        default="paper",
+        help="color palette to use for rendering",
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=LOG_LEVELS,
+        type=str.upper,
+        default="INFO",
+        help="logging verbosity for status output",
+    )
+    return parser
+
+
+def parse_chart_args(params=None):
+    if params is None:
+        params = sys.argv[1:]
+
+    namespace = build_parser().parse_args(params)
+    values = vars(namespace)
+    apply_page_size_preset(values, params)
+    values["catalogue"] = str(resolve_repo_path(values["catalogue"]))
+    if values["out"]:
+        values["out"] = str(resolve_output_path(values["out"]))
+    return ChartSettings(**values)
+
+
+def option_was_supplied(params, option_names: tuple[str, ...]) -> bool:
+    for token in params:
+        for option_name in option_names:
+            if token == option_name or token.startswith(f"{option_name}="):
+                return True
+    return False
+
+
+def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None:
+    page_size = values.get("page_size")
+    if page_size is None:
+        return
+
+    dimensions = resolve_page_dimensions(str(page_size), str(values["orientation"]))
+    if not option_was_supplied(params, WIDTH_OPTION_NAMES):
+        values["width"] = dimensions.width_inches
+    if not option_was_supplied(params, HEIGHT_OPTION_NAMES):
+        values["height"] = dimensions.height_inches
+
+    default_overrides = {
+        "factor": FACTOR_OPTION_NAMES,
+        "scaleR": SCALE_OPTION_NAMES,
+        "labelLimit": LABEL_LIMIT_OPTION_NAMES,
+        "con_font": CON_FONT_OPTION_NAMES,
+        "bayer_font": BAYER_FONT_OPTION_NAMES,
+        "hip_font": HIP_FONT_OPTION_NAMES,
+        "ngc_font": NGC_FONT_OPTION_NAMES,
+        "figure_line_width": FIGURE_LINE_WIDTH_OPTION_NAMES,
+        "con_line_width": CON_LINE_WIDTH_OPTION_NAMES,
+        "ecliptic_line_width": ECLIPTIC_LINE_WIDTH_OPTION_NAMES,
+        "tick_width": TICK_WIDTH_OPTION_NAMES,
+    }
+    for key, default_value in render_defaults_for_page_size(str(page_size)).items():
+        if not option_was_supplied(params, default_overrides[key]):
+            values[key] = default_value
+
+
+def prepare_render_args(args):
+    args.width = args.width * args.dpi
+    args.height = args.height * args.dpi
+    if args.type in {"polar", "gnomonic"}:
+        args.height = args.width
+    return args

@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from starchart.catalog import DATA_DIR
+
+
+def load_boundaries(data_dir: Path = DATA_DIR):
+    boundaries = []
+    with (data_dir / "boundaries.dat").open(encoding="utf-8") as data:
+        for line in data:
+            cols = line.lstrip().split()
+            boundaries.append(
+                {
+                    "ra": float(cols[0]),
+                    "dec": float(cols[1]),
+                    "con": cols[2],
+                    "flag": cols[3],
+                }
+            )
+    return boundaries
+
+
+def load_figures(data_dir: Path = DATA_DIR):
+    lines = []
+    with (data_dir / "conlines.csv").open(encoding="utf-8") as data:
+        for line in data:
+            cols = line.lstrip().split(",")
+            lines.append(
+                {
+                    "con": cols[0],
+                    "startRa": float(cols[1]) / 1000,
+                    "startDec": float(cols[2]) / 100,
+                    "endRa": float(cols[3]) / 1000,
+                    "endDec": float(cols[4]) / 100,
+                }
+            )
+    return lines
+
+
+def load_names(data_dir: Path = DATA_DIR):
+    names = []
+    with (data_dir / "names.csv").open(encoding="utf-8") as data:
+        for line in data:
+            cols = line.split(",")
+            names.append(
+                {
+                    "name": cols[0],
+                    "abbr": cols[1],
+                    "ra": float(cols[2]),
+                    "dec": float(cols[3]),
+                }
+            )
+    return names
