@@ -49,12 +49,21 @@ Already implemented:
 - renderer theme plumbing in `starchart/render.py`
 - manual CLI overrides still take precedence over page-size defaults
 - `scripts/generate_preset_study.py` for repeatable comparison batches
+- preset-study batching for orientation-aware output naming and output grouping under `generated/preset_studies/`
 
 Validated outcomes so far:
 
 - parser and preset precedence are covered by tests
+- landscape page orientation parsing is covered by tests
 - the renderer passes the full automated suite after the feature landed
 - a real preview render succeeded with `--page-size A3 --theme dark`
+
+Not implemented yet:
+
+- no reviewed second-pass tuning update has been applied to `PAGE_RENDER_DEFAULTS`
+- no named render-profile layer exists yet beyond page size plus theme
+- no page-area versus plot-area layout model exists for square projections
+- no per-page default for `mag` has been introduced
 
 ## Current Constraints
 
@@ -153,7 +162,7 @@ Exit criteria:
 
 ### Phase 2: Visual Tuning Study
 
-Status: next
+Status: ready to resume
 
 Objective: determine whether the seeded defaults are actually the right printable defaults.
 
@@ -169,6 +178,7 @@ Tasks:
 Deliverable:
 
 - a shortlist of preferred defaults for each size and theme family
+- if the review clearly favors them, an updated `PAGE_RENDER_DEFAULTS` table in `starchart/presets.py`
 
 Exit criteria:
 
@@ -217,14 +227,14 @@ Exit criteria:
 
 ### Phase 5: Documentation And Reference Workflows
 
-Status: partially started
+Status: partially complete
 
 Tasks:
 
-- keep `readme.md` aligned with the new CLI surface
-- record recommended print commands for common sizes
-- document theme intent and tradeoffs
-- document study-script usage for future tuning work
+- [x] keep `readme.md` aligned with the new CLI surface
+- [ ] record recommended print commands for common sizes
+- [ ] document theme intent and tradeoffs
+- [x] document study-script usage for future tuning work
 
 Exit criteria:
 
@@ -236,10 +246,11 @@ Resume with Phase 2.
 
 Suggested sequence:
 
-1. Run a small study batch for `A3` and `A2` across `paper`, `atlas`, and `dark`.
-2. Review stereo, polar, and gnomonic outputs side by side.
-3. Adjust the seeded defaults in `starchart/presets.py` based on actual visual review.
+1. Run a small portrait study batch for `A3` and `A2` across `paper`, `atlas`, and `dark`.
+2. Review stereo, polar, and gnomonic outputs side by side, with special attention to square-projection use of rectangular pages.
+3. Adjust the seeded defaults in `starchart/presets.py` only if the review shows clear improvement rather than taste-only drift.
 4. Decide whether `mag` should also become part of the per-page default table.
+5. If the review exposes repeated intent patterns, decide whether Phase 3 profiles should start before broader default churn.
 
 ## Study Workflow
 
@@ -260,6 +271,12 @@ python scripts/generate_preset_study.py --page-sizes A3 A2 --themes paper atlas 
 Outputs land under:
 
 - `generated/preset_studies/`
+
+Current best use of this script:
+
+- explore `labelLimit` and `scaleR` around the seeded per-page defaults
+- compare theme readability without changing unrelated geometry defaults
+- gather evidence before editing `PAGE_RENDER_DEFAULTS`
 
 ## Decisions Still Open
 
