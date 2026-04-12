@@ -84,7 +84,9 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
         return None
 
     point = get_coords(ra, dec, args.projection_context)
-    if point is None or is_out_of_bounds(point, args.width, args.height):
+    canvas_width = args.width * args.factor
+    canvas_height = args.height * args.factor
+    if point is None or is_out_of_bounds(point, canvas_width, canvas_height):
         return None
     screen_point = ScreenPoint(x=point["x"], y=point["y"])
 
@@ -162,7 +164,9 @@ def get_point(row, args, get_coords, filter_bounds: bool = False):
     dec = sign * float(row[DED]) + (sign * float(row[DEM]) / 60) + (sign * float(row[DES]) / 3600)
 
     point = get_coords(ra, dec, args.projection_context)
-    if point and filter_bounds and is_out_of_bounds(point, args.width, args.height):
+    canvas_width = args.width * args.factor
+    canvas_height = args.height * args.factor
+    if point and filter_bounds and is_out_of_bounds(point, canvas_width, canvas_height):
         return None
     if point is None:
         return None

@@ -21,8 +21,11 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.width == 11.69
     assert args.height == 16.54
     assert args.factor == 2.0
-    assert args.scaleR == 1.25
-    assert args.bayer_font == 18
+    assert args.scaleR == 1.5
+    assert args.labelLimit == 4.0
+    assert args.con_font == 83
+    assert args.bayer_font == 50
+    assert args.mag == 7.0
     assert args.theme == "paper"
 
 
@@ -38,6 +41,46 @@ def test_parse_chart_args_keeps_explicit_overrides_over_page_defaults() -> None:
     assert args.height == 23.39
     assert args.bayer_font == 99
     assert args.scaleR == 1.5
+
+
+def test_parse_chart_args_converts_point_size_fonts_using_dpi() -> None:
+    args = parse_chart_args(["--dpi", "300", "--bayer_font_pt", "6"])
+    assert args.bayer_font == 25
+
+
+def test_parse_chart_args_prefers_explicit_pixel_font_over_point_size() -> None:
+    args = parse_chart_args(["--dpi", "300", "--bayer_font", "19", "--bayer_font_pt", "8"])
+    assert args.bayer_font == 19
+
+
+def test_parse_chart_args_applies_projection_aware_mag_defaults_for_page_size() -> None:
+    stereo = parse_chart_args(["--page-size", "A3", "--type", "stereo"])
+    polar = parse_chart_args(["--page-size", "A3", "--type", "polar"])
+    gnomonic = parse_chart_args(["--page-size", "A3", "--type", "gnomonic"])
+    assert stereo.mag == 7.0
+    assert polar.mag == 7.0
+    assert gnomonic.mag == 15.0
+
+
+def test_parse_chart_args_applies_projection_aware_label_limits_for_page_size() -> None:
+    stereo = parse_chart_args(["--page-size", "A2", "--type", "stereo"])
+    polar = parse_chart_args(["--page-size", "A2", "--type", "polar"])
+    gnomonic = parse_chart_args(["--page-size", "A2", "--type", "gnomonic"])
+    assert stereo.labelLimit == 4.0
+    assert polar.labelLimit == 4.0
+    assert gnomonic.labelLimit == 6.0
+    assert stereo.mag == 8.0
+    assert polar.mag == 8.0
+
+
+def test_parse_chart_args_keeps_explicit_label_limit_over_projection_page_default() -> None:
+    args = parse_chart_args(["--page-size", "A2", "--type", "stereo", "--labelLimit", "3.5"])
+    assert args.labelLimit == 3.5
+
+
+def test_parse_chart_args_keeps_explicit_mag_over_projection_page_default() -> None:
+    args = parse_chart_args(["--page-size", "A3", "--type", "stereo", "--mag", "10"])
+    assert args.mag == 10.0
 
 
 def test_parse_chart_args_accepts_theme_selection() -> None:

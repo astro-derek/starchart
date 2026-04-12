@@ -1,6 +1,6 @@
 # Print Presets And Themes Plan
 
-Last updated: 2026-04-11
+Last updated: 2026-04-12
 Status: In progress
 
 ## Goal
@@ -162,7 +162,7 @@ Exit criteria:
 
 ### Phase 2: Visual Tuning Study
 
-Status: ready to resume
+Status: in progress
 
 Objective: determine whether the seeded defaults are actually the right printable defaults.
 
@@ -183,6 +183,167 @@ Deliverable:
 Exit criteria:
 
 - seeded defaults are replaced with visually reviewed defaults
+
+### Phase 2 Execution Snapshot (2026-04-12)
+
+Validated batch sizing:
+
+- planned portrait subset (`A3`, `A2`; three themes; stereo/polar/gnomonic; 3x3 label/scale offsets) expands to 162 renders
+- formula: page sizes (2) x themes (3) x charts (3) x label offsets (3) x scale offsets (3) = 162
+
+Execution cadence for this pass:
+
+1. Run one chart family at a time to keep review manageable.
+2. Compare all three themes at fixed page size and chart family before changing any defaults.
+3. Record preferred `labelLimit` and `scaleR` per page size only when at least two chart families agree.
+4. Treat gnomonic disagreements as a layout follow-up unless the same issue appears in stereo and polar.
+
+Suggested run slices:
+
+- Slice 1: `A3` + `stereo_wide` + all themes + 3x3 offsets (27 renders)
+- Slice 2: `A3` + `polar_north` + all themes + 3x3 offsets (27 renders)
+- Slice 3: `A3` + `gnomonic_detail` + all themes + 3x3 offsets (27 renders)
+- Slice 4-6: repeat the same three slices for `A2` (81 more renders)
+
+Review scorecard (per output image):
+
+- label readability at arm's-length print distance (pass/fail)
+- label collision pressure (1 to 5)
+- deep-sky clutter versus legibility (1 to 5)
+- constellation line dominance versus star field (1 to 5)
+- theme contrast suitability for print (1 to 5)
+
+Default update gate:
+
+- update `PAGE_RENDER_DEFAULTS` only when a candidate improves median score in at least two chart families for a page size
+- if improvements are tied by theme taste only, keep existing defaults and defer to named profiles in Phase 3
+- if a candidate needs theme-specific geometry defaults, reject it and keep geometry theme-agnostic
+
+### Phase 2 Run Log
+
+#### 2026-04-12: Slice 1 (`A3` + `stereo_wide`)
+
+Run command:
+
+```bash
+python scripts/generate_preset_study.py --page-sizes A3 --themes paper atlas dark --charts stereo_wide --label-offsets -0.5 0 0.5 --scale-offsets -0.25 0 0.25
+```
+
+Outcome:
+
+- completed 27 of 27 renders under `generated/preset_studies/A3/stereo_wide/`
+- generated review contact sheet at `generated/preset_studies/review/A3_stereo_wide_slice1_contact.png`
+- no renderer crashes or data-loading errors observed during this slice
+
+First-pass visual notes (provisional):
+
+- `scaleR=1.0` feels slightly tight around the dense star field for this stereo view
+- `scaleR=1.5` reduces local emphasis more than needed for this chart
+- `scaleR=1.25` appears to be the most balanced center framing for this slice
+- `labelLimit=5.5` is a bit sparse; `labelLimit=6.5` starts to feel busy; `labelLimit=6.0` is the best compromise in this first pass
+- dark theme has the strongest readability at a glance, while paper and atlas remain print-friendly but subtler
+
+Provisional candidate for `A3` from Slice 1 only:
+
+- `labelLimit=6.0`
+- `scaleR=1.25`
+
+Confidence note:
+
+- treat this as stereo-only evidence until Slice 2 (`polar_north`) and Slice 3 (`gnomonic_detail`) either confirm or reject it
+
+#### 2026-04-12: Slice 2 (`A3` + `polar_north`)
+
+Run command:
+
+```bash
+python scripts/generate_preset_study.py --page-sizes A3 --themes paper atlas dark --charts polar_north --label-offsets -0.5 0 0.5 --scale-offsets -0.25 0 0.25
+```
+
+Outcome:
+
+- completed 27 of 27 renders under `generated/preset_studies/A3/polar_north/`
+- no renderer crashes or data-loading errors observed during this slice
+- run completed with `Prepared 27 study command(s)`
+
+Execution notes:
+
+- polar chart runs consistently rendered dense fields (`drew 140969 stars`, `drew 429 ngc objects`)
+- no contact sheet has been generated for this slice yet
+
+#### 2026-04-12: Slice 3 (`A3` + `gnomonic_detail`)
+
+Run command:
+
+```bash
+python scripts/generate_preset_study.py --page-sizes A3 --themes paper atlas dark --charts gnomonic_detail --label-offsets -0.5 0 0.5 --scale-offsets -0.25 0 0.25
+```
+
+Outcome:
+
+- completed 27 of 27 renders under `generated/preset_studies/A3/gnomonic_detail/`
+- no renderer crashes or data-loading errors observed during this slice
+- run completed with `Prepared 27 study command(s)`
+
+Execution notes:
+
+- gnomonic chart runs were stable (`drew 4347 stars`)
+- the chosen gnomonic window returned a small NGC candidate set (`returning 21 ngc objects`) and drew none in-view (`drew 0 ngc objects`) across these runs
+- no contact sheet has been generated for this slice yet
+
+#### 2026-04-12: Focused `A4` pass (`mag=6`)
+
+Objective:
+
+- reduce A4 star density for first print-readability review and verify proportion of text against a brighter-star subset
+
+Run commands (paper theme):
+
+```bash
+python -m starchart --page-size A4 --orientation portrait --theme paper --type stereo --ra 6 --dec 0 --mag 6 --labelLimit 6.0 --scaleR 1.25 --factor 2.0 --con_font 56 --bayer_font 14 --hip_font 12 --ngc_font 12 --out preset_studies/review_current/A4_mag6_pass1/stereo_wide__theme-paper__mag-6__scale-1p25.png
+python -m starchart --page-size A4 --orientation portrait --theme paper --type polar --ra 0 --dec 90 --mag 6 --labelLimit 6.0 --scaleR 1.25 --factor 2.0 --con_font 56 --bayer_font 14 --hip_font 12 --ngc_font 12 --out preset_studies/review_current/A4_mag6_pass1/polar_north__theme-paper__mag-6__scale-1p25.png
+python -m starchart --page-size A4 --orientation portrait --theme paper --type gnomonic --ra 3.8 --dec 24 --fov 10 --ngc_max 9 --show_hip --mag 6 --labelLimit 6.0 --scaleR 1.25 --factor 2.0 --con_font 56 --bayer_font 14 --hip_font 12 --ngc_font 12 --out preset_studies/review_current/A4_mag6_pass1/gnomonic_detail__theme-paper__mag-6__scale-1p25.png
+```
+
+Outcome:
+
+- completed 3 of 3 renders under `generated/preset_studies/review_current/A4_mag6_pass1/`
+- star counts dropped substantially versus prior A4 baseline runs:
+	- stereo: `drew 1646 stars`
+	- polar: `drew 338 stars`
+	- gnomonic: `drew 19 stars`
+- no renderer crashes or data-loading errors observed
+
+#### 2026-04-12: Font sizing model update (pt-based)
+
+Change:
+
+- renderer workflow now supports point-size font inputs (`*_font_pt`) and converts them to pixel sizes using `dpi`
+- page defaults now store per-size font defaults as points instead of raw pixels
+- explicit pixel font flags (`--con_font`, `--bayer_font`, `--hip_font`, `--ngc_font`) still work and take precedence over point-size settings
+
+Reason:
+
+- improves print-oriented consistency by defining type sizes in print units while preserving per-page flexibility and backwards-compatible overrides
+
+#### 2026-04-12: Focused `A4` pass 3 (targeted by chart type)
+
+Objective:
+
+- apply chart-specific changes from review feedback before moving to the next paper size
+
+Run profile:
+
+- stereo: keep bright-star subset (`mag=6`), reduce NGC density (`ngc_max=6`)
+- polar: keep bright-star subset (`mag=6`) with north-polar centering for widest practical circle in current projection
+- gnomonic: use deeper star subset (`mag=15`) and larger symbol scale (`scaleR=1.75`)
+
+Outcome:
+
+- completed 3 of 3 renders under `generated/preset_studies/review_current/A4_pass3_targeted/`
+- stereo NGC objects dropped from 429 to 165 with `ngc_max=6`
+- gnomonic star field expanded from 19 (`mag=6`) to 4347 (`mag=15`) with larger symbol scale
+- no renderer crashes or data-loading errors observed
 
 ### Phase 3: Named Render Profiles
 
@@ -242,15 +403,15 @@ Exit criteria:
 
 ## Recommended Next Session Start
 
-Resume with Phase 2.
+Review focused `A4` outputs first, then continue one paper size at a time.
 
 Suggested sequence:
 
-1. Run a small portrait study batch for `A3` and `A2` across `paper`, `atlas`, and `dark`.
-2. Review stereo, polar, and gnomonic outputs side by side, with special attention to square-projection use of rectangular pages.
-3. Adjust the seeded defaults in `starchart/presets.py` only if the review shows clear improvement rather than taste-only drift.
-4. Decide whether `mag` should also become part of the per-page default table.
-5. If the review exposes repeated intent patterns, decide whether Phase 3 profiles should start before broader default churn.
+1. Review `generated/preset_studies/review_current/A4_mag6_pass1/` and record accept/reject notes for star density, star prominence, and label proportion.
+2. If needed, run one more A4 micro-pass adjusting only `factor`, `scaleR`, and label fonts while keeping `mag=6` fixed.
+3. Once A4 is accepted, repeat the same focused workflow for A3 before returning to broad multi-size sweeps.
+4. Keep `PAGE_RENDER_DEFAULTS` unchanged until at least two chart families agree on improvements for the current size.
+5. Revisit whether `mag` should be page-size-specific after A4 and A3 focused passes are both scored.
 
 ## Study Workflow
 
@@ -267,6 +428,10 @@ Example real run for a smaller review set:
 ```bash
 python scripts/generate_preset_study.py --page-sizes A3 A2 --themes paper atlas dark --charts stereo_wide polar_north gnomonic_detail --label-offsets -0.5 0 0.5 --scale-offsets -0.25 0 0.25
 ```
+
+Expected output count for that command:
+
+- `162` images total
 
 Outputs land under:
 

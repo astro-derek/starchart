@@ -80,11 +80,10 @@ PAGE_RENDER_DEFAULTS = {
     "A0": {
         "factor": 1.0,
         "scaleR": 2.0,
-        "labelLimit": 6.0,
-        "con_font": 112,
-        "bayer_font": 32,
-        "hip_font": 24,
-        "ngc_font": 24,
+        "con_font_pt": 32.0,
+        "bayer_font_pt": 12.0,
+        "hip_font_pt": 9.0,
+        "ngc_font_pt": 9.0,
         "figure_line_width": 3,
         "con_line_width": 3,
         "ecliptic_line_width": 4,
@@ -93,11 +92,10 @@ PAGE_RENDER_DEFAULTS = {
     "A1": {
         "factor": 1.0,
         "scaleR": 1.75,
-        "labelLimit": 6.0,
-        "con_font": 96,
-        "bayer_font": 24,
-        "hip_font": 18,
-        "ngc_font": 18,
+        "con_font_pt": 27.0,
+        "bayer_font_pt": 12.0,
+        "hip_font_pt": 9.0,
+        "ngc_font_pt": 9.0,
         "figure_line_width": 2,
         "con_line_width": 2,
         "ecliptic_line_width": 3,
@@ -106,11 +104,10 @@ PAGE_RENDER_DEFAULTS = {
     "A2": {
         "factor": 1.5,
         "scaleR": 1.5,
-        "labelLimit": 6.0,
-        "con_font": 80,
-        "bayer_font": 20,
-        "hip_font": 16,
-        "ngc_font": 16,
+        "con_font_pt": 22.0,
+        "bayer_font_pt": 12.0,
+        "hip_font_pt": 9.0,
+        "ngc_font_pt": 9.0,
         "figure_line_width": 2,
         "con_line_width": 2,
         "ecliptic_line_width": 2,
@@ -118,30 +115,44 @@ PAGE_RENDER_DEFAULTS = {
     },
     "A3": {
         "factor": 2.0,
-        "scaleR": 1.25,
-        "labelLimit": 6.0,
-        "con_font": 72,
-        "bayer_font": 18,
-        "hip_font": 14,
-        "ngc_font": 14,
+        "scaleR": 1.5,
+        "con_font_pt": 20.0,
+        "bayer_font_pt": 12.0,
+        "hip_font_pt": 9.0,
+        "ngc_font_pt": 9.0,
         "figure_line_width": 1,
         "con_line_width": 1,
         "ecliptic_line_width": 2,
         "tick_width": 1,
     },
     "A4": {
-        "factor": 3.0,
-        "scaleR": 1.0,
-        "labelLimit": 6.0,
-        "con_font": 64,
-        "bayer_font": 14,
-        "hip_font": 12,
-        "ngc_font": 12,
+        "factor": 2.0,
+        "scaleR": 1.5,
+        "con_font_pt": 18.0,
+        "bayer_font_pt": 9.0,
+        "hip_font_pt": 8.0,
+        "ngc_font_pt": 8.0,
         "figure_line_width": 1,
         "con_line_width": 1,
         "ecliptic_line_width": 1,
         "tick_width": 1,
     },
+}
+
+PROJECTION_MAG_DEFAULTS = {
+    "A0": {"stereo": 12.0, "polar": 12.0, "gnomonic": 15.0},
+    "A1": {"stereo": 12.0, "polar": 12.0, "gnomonic": 15.0},
+    "A2": {"stereo": 8.0, "polar": 8.0, "gnomonic": 15.0},
+    "A3": {"stereo": 7.0, "polar": 7.0, "gnomonic": 15.0},
+    "A4": {"stereo": 6.0, "polar": 6.0, "gnomonic": 15.0},
+}
+
+PROJECTION_LABEL_LIMIT_DEFAULTS = {
+    "A0": {"stereo": 6.0, "polar": 6.0, "gnomonic": 6.0},
+    "A1": {"stereo": 6.0, "polar": 6.0, "gnomonic": 6.0},
+    "A2": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
+    "A3": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
+    "A4": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
 }
 
 
@@ -161,3 +172,11 @@ def resolve_page_dimensions(page_size: str, orientation: str) -> PageDimensions:
 
 def render_defaults_for_page_size(page_size: str) -> dict[str, float | int]:
     return dict(PAGE_RENDER_DEFAULTS[page_size])
+
+
+def resolve_mag_default(page_size: str, projection_type: str) -> float:
+    return float(PROJECTION_MAG_DEFAULTS[page_size][projection_type])
+
+
+def resolve_label_limit_default(page_size: str, projection_type: str) -> float:
+    return float(PROJECTION_LABEL_LIMIT_DEFAULTS[page_size][projection_type])

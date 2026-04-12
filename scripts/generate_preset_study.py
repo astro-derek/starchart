@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,11 +10,23 @@ REPO_DIR = Path(__file__).resolve().parent.parent
 if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 
-from starchart.presets import PAGE_SIZES, THEMES, render_defaults_for_page_size
+from starchart.presets import (
+    PAGE_SIZES,
+    THEMES,
+    render_defaults_for_page_size,
+    resolve_label_limit_default,
+    resolve_mag_default,
+)
 from starchart.terminal import configure_logging, console
 
 PYTHON = Path(sys.executable)
-DEFAULT_OUTPUT_SUBDIR = Path("preset_studies")
+DEFAULT_OUTPUT_SUBDIR = Path("preset_studies/review")
+
+CHART_TYPES = {
+    "stereo_wide": "stereo",
+    "polar_north": "polar",
+    "gnomonic_detail": "gnomonic",
+}
 
 CHART_PRESETS = {
     "stereo_wide": [
@@ -23,8 +36,6 @@ CHART_PRESETS = {
         "6",
         "--dec",
         "0",
-        "--mag",
-        "12",
     ],
     "polar_north": [
         "--type",
@@ -33,8 +44,6 @@ CHART_PRESETS = {
         "0",
         "--dec",
         "90",
-        "--mag",
-        "12",
     ],
     "gnomonic_detail": [
         "--type",
@@ -45,8 +54,6 @@ CHART_PRESETS = {
         "24",
         "--fov",
         "10",
-        "--mag",
-        "15",
         "--ngc_max",
         "9",
         "--show_hip",
@@ -116,9 +123,18 @@ def format_decimal(value: float) -> str:
     return str(round(value, 2)).replace("-", "m").replace(".", "p")
 
 
-def output_name(chart_name: str, theme: str, label_limit: float, scale_r: float) -> str:
+def output_name(
+    page_size: str,
+    chart_name: str,
+    theme: str,
+    label_limit: float,
+    scale_r: float,
+    orientation: str,
+    mag_limit: float,
+) -> str:
     return (
-        f"{chart_name}__theme-{theme}__labels-{format_decimal(label_limit)}"
+        f"{page_size}__{orientation}__{chart_name}__theme-{theme}"
+        f"__mag-{format_decimal(mag_limit)}__labels-{format_decimal(label_limit)}"
         f"__scale-{format_decimal(scale_r)}.png"
     )
 
@@ -133,8 +149,10 @@ def build_command(
     output_subdir: Path,
 ) -> list[str]:
     defaults = render_defaults_for_page_size(page_size)
-    output_path = output_subdir / page_size / chart_name / output_name(
-        chart_name, theme, label_limit, scale_r
+    chart_type = CHART_TYPES[chart_name]
+    mag_limit = resolve_mag_default(page_size, chart_type)
+    output_path = output_subdir / output_name(
+        page_size, chart_name, theme, label_limit, scale_r, orientation, mag_limit
     )
     return [
         str(PYTHON),
@@ -152,14 +170,14 @@ def build_command(
         str(scale_r),
         "--labelLimit",
         str(label_limit),
-        "--con_font",
-        str(defaults["con_font"]),
-        "--bayer_font",
-        str(defaults["bayer_font"]),
-        "--hip_font",
-        str(defaults["hip_font"]),
-        "--ngc_font",
-        str(defaults["ngc_font"]),
+        "--con_font_pt",
+        str(defaults["con_font_pt"]),
+        "--bayer_font_pt",
+        str(defaults["bayer_font_pt"]),
+        "--hip_font_pt",
+        str(defaults["hip_font_pt"]),
+        "--ngc_font_pt",
+        str(defaults["ngc_font_pt"]),
         "--figure_line_width",
         str(defaults["figure_line_width"]),
         "--con_line_width",
@@ -174,17 +192,28 @@ def build_command(
     ]
 
 
+def clear_output_dir(output_subdir: Path) -> None:
+    absolute_output_dir = REPO_DIR / "generated" / output_subdir
+    if absolute_output_dir.exists():
+        shutil.rmtree(absolute_output_dir)
+    absolute_output_dir.mkdir(parents=True, exist_ok=True)
+
+
 def main() -> None:
     configure_logging()
     args = parse_args()
     output_subdir = Path(args.output_subdir)
 
+    if not args.dry_run:
+        clear_output_dir(output_subdir)
+
     commands: list[list[str]] = []
     for page_size in args.page_sizes:
         defaults = render_defaults_for_page_size(page_size)
-        base_label_limit = float(defaults["labelLimit"])
         base_scale_r = float(defaults["scaleR"])
         for chart_name in args.charts:
+            chart_type = CHART_TYPES[chart_name]
+            base_label_limit = resolve_label_limit_default(page_size, chart_type)
             for theme in args.themes:
                 for label_offset in args.label_offsets:
                     label_limit = max(0.0, base_label_limit + label_offset)

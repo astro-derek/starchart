@@ -8,6 +8,8 @@ from starchart.models import ChartSettings
 from starchart.presets import (
     PAGE_SIZES,
     THEMES,
+    resolve_label_limit_default,
+    resolve_mag_default,
     render_defaults_for_page_size,
     resolve_page_dimensions,
 )
@@ -23,10 +25,15 @@ DPI_OPTION_NAMES = ("--dpi",)
 SCALE_OPTION_NAMES = ("-S", "--scaleR")
 FACTOR_OPTION_NAMES = ("-F", "--factor")
 LABEL_LIMIT_OPTION_NAMES = ("-l", "--labelLimit")
+MAG_OPTION_NAMES = ("-m", "--mag")
 CON_FONT_OPTION_NAMES = ("--con_font",)
 BAYER_FONT_OPTION_NAMES = ("--bayer_font",)
 HIP_FONT_OPTION_NAMES = ("--hip_font",)
 NGC_FONT_OPTION_NAMES = ("--ngc_font",)
+CON_FONT_PT_OPTION_NAMES = ("--con_font_pt",)
+BAYER_FONT_PT_OPTION_NAMES = ("--bayer_font_pt",)
+HIP_FONT_PT_OPTION_NAMES = ("--hip_font_pt",)
+NGC_FONT_PT_OPTION_NAMES = ("--ngc_font_pt",)
 FIGURE_LINE_WIDTH_OPTION_NAMES = ("--figure_line_width",)
 CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width",)
 ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width",)
@@ -161,6 +168,30 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ngc_font", type=int, default=12, help="size of font used for ngc object labels"
     )
+    parser.add_argument(
+        "--con_font_pt",
+        type=float,
+        default=None,
+        help="constellation label font size in points (converted to pixels using dpi)",
+    )
+    parser.add_argument(
+        "--bayer_font_pt",
+        type=float,
+        default=None,
+        help="bayer/flamsteed label font size in points (converted to pixels using dpi)",
+    )
+    parser.add_argument(
+        "--hip_font_pt",
+        type=float,
+        default=None,
+        help="hipparchos label font size in points (converted to pixels using dpi)",
+    )
+    parser.add_argument(
+        "--ngc_font_pt",
+        type=float,
+        default=None,
+        help="ngc label font size in points (converted to pixels using dpi)",
+    )
 
     parser.add_argument("--out", default=None, help="filename for output")
 
@@ -198,9 +229,14 @@ def parse_chart_args(params=None):
     namespace = build_parser().parse_args(params)
     values = vars(namespace)
     apply_page_size_preset(values, params)
+    apply_font_point_sizes(values, params)
     values["catalogue"] = str(resolve_repo_path(values["catalogue"]))
     if values["out"]:
         values["out"] = str(resolve_output_path(values["out"]))
+    values.pop("con_font_pt", None)
+    values.pop("bayer_font_pt", None)
+    values.pop("hip_font_pt", None)
+    values.pop("ngc_font_pt", None)
     return ChartSettings(**values)
 
 
@@ -222,15 +258,18 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
         values["width"] = dimensions.width_inches
     if not option_was_supplied(params, HEIGHT_OPTION_NAMES):
         values["height"] = dimensions.height_inches
+    if not option_was_supplied(params, MAG_OPTION_NAMES):
+        values["mag"] = resolve_mag_default(str(page_size), str(values["type"]))
+    if not option_was_supplied(params, LABEL_LIMIT_OPTION_NAMES):
+        values["labelLimit"] = resolve_label_limit_default(str(page_size), str(values["type"]))
 
     default_overrides = {
         "factor": FACTOR_OPTION_NAMES,
         "scaleR": SCALE_OPTION_NAMES,
-        "labelLimit": LABEL_LIMIT_OPTION_NAMES,
-        "con_font": CON_FONT_OPTION_NAMES,
-        "bayer_font": BAYER_FONT_OPTION_NAMES,
-        "hip_font": HIP_FONT_OPTION_NAMES,
-        "ngc_font": NGC_FONT_OPTION_NAMES,
+        "con_font_pt": CON_FONT_PT_OPTION_NAMES,
+        "bayer_font_pt": BAYER_FONT_PT_OPTION_NAMES,
+        "hip_font_pt": HIP_FONT_PT_OPTION_NAMES,
+        "ngc_font_pt": NGC_FONT_PT_OPTION_NAMES,
         "figure_line_width": FIGURE_LINE_WIDTH_OPTION_NAMES,
         "con_line_width": CON_LINE_WIDTH_OPTION_NAMES,
         "ecliptic_line_width": ECLIPTIC_LINE_WIDTH_OPTION_NAMES,
@@ -239,6 +278,27 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
     for key, default_value in render_defaults_for_page_size(str(page_size)).items():
         if not option_was_supplied(params, default_overrides[key]):
             values[key] = default_value
+
+
+def points_to_pixels(points: float, dpi: float) -> int:
+    return max(1, round(points * dpi / 72.0))
+
+
+def apply_font_point_sizes(values: dict[str, object], params: list[str]) -> None:
+    dpi = float(values["dpi"])
+    font_keys = [
+        ("con_font", "con_font_pt", CON_FONT_OPTION_NAMES),
+        ("bayer_font", "bayer_font_pt", BAYER_FONT_OPTION_NAMES),
+        ("hip_font", "hip_font_pt", HIP_FONT_OPTION_NAMES),
+        ("ngc_font", "ngc_font_pt", NGC_FONT_OPTION_NAMES),
+    ]
+    for pixel_key, point_key, pixel_option_names in font_keys:
+        point_size = values.get(point_key)
+        if point_size is None:
+            continue
+        if option_was_supplied(params, pixel_option_names):
+            continue
+        values[pixel_key] = points_to_pixels(float(point_size), dpi)
 
 
 def prepare_render_args(args):
