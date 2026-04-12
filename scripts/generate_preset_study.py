@@ -20,7 +20,7 @@ from starchart.presets import (
 from starchart.terminal import configure_logging, console
 
 PYTHON = Path(sys.executable)
-DEFAULT_OUTPUT_SUBDIR = Path("preset_studies/review")
+DEFAULT_OUTPUT_SUBDIR = Path("review")
 
 CHART_TYPES = {
     "stereo_wide": "stereo",
@@ -76,7 +76,7 @@ def parse_args() -> argparse.Namespace:
         "--themes",
         nargs="+",
         choices=sorted(THEMES),
-        default=["paper", "atlas", "dark"],
+        default=sorted(THEMES),
         help="Themes to include in the study set.",
     )
     parser.add_argument(
@@ -199,10 +199,38 @@ def clear_output_dir(output_subdir: Path) -> None:
     absolute_output_dir.mkdir(parents=True, exist_ok=True)
 
 
+def normalize_review_output_subdir(raw_output_subdir: str) -> Path:
+    # Keep all review artifacts under generated/review for consistency.
+    output_subdir = Path(raw_output_subdir)
+    parts = output_subdir.parts
+
+    if parts and parts[0] == "generated":
+        output_subdir = Path(*parts[1:]) if len(parts) > 1 else Path("review")
+        parts = output_subdir.parts
+
+    if parts and parts[0] == "preset_studies":
+        remainder = parts[1:]
+        if not remainder:
+            return Path("review")
+        if remainder[0] == "review":
+            remainder = remainder[1:]
+            if not remainder:
+                return Path("review")
+        return Path("review") / Path(*remainder)
+
+    if parts and parts[0] == "review":
+        return output_subdir
+
+    if str(output_subdir) in {"", "."}:
+        return Path("review")
+
+    return Path("review") / output_subdir
+
+
 def main() -> None:
     configure_logging()
     args = parse_args()
-    output_subdir = Path(args.output_subdir)
+    output_subdir = normalize_review_output_subdir(args.output_subdir)
 
     if not args.dry_run:
         clear_output_dir(output_subdir)

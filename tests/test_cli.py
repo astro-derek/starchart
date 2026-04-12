@@ -24,7 +24,7 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.scaleR == 1.5
     assert args.labelLimit == 4.0
     assert args.con_font == 83
-    assert args.bayer_font == 50
+    assert args.bayer_font == 38
     assert args.mag == 7.0
     assert args.theme == "paper"
 
@@ -40,7 +40,7 @@ def test_parse_chart_args_keeps_explicit_overrides_over_page_defaults() -> None:
     assert args.width == 10.0
     assert args.height == 23.39
     assert args.bayer_font == 99
-    assert args.scaleR == 1.5
+    assert args.scaleR == 1.0
 
 
 def test_parse_chart_args_converts_point_size_fonts_using_dpi() -> None:

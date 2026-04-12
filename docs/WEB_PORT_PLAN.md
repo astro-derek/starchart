@@ -1,6 +1,6 @@
 # Starchart Web Port Plan
 
-Last updated: 2026-04-10
+Last updated: 2026-04-12
 Status: Not started
 
 ## Goal
@@ -264,6 +264,23 @@ A practical middle path is:
 3. Build the web renderer against the corrected formulas and sample outputs.
 
 This reduces the risk of reproducing old bugs in a new platform.
+
+## Deferred Possibility: Interactive Canvas Plus Print Export
+
+This remains a possibility, but implementation is intentionally deferred while print preset review is still in progress.
+
+Proposed direction (not scheduled yet):
+
+1. Use a viewport-sized interactive canvas for pan and zoom (for example, desktop-sized rendering rather than full A0 pixel dimensions).
+2. Keep heavy filtering and projection work off the main UI thread using Web Workers.
+3. Use chunked or tiled catalog assets so pan operations do not require full-catalog reloads.
+4. Treat high-resolution print output as a separate export path instead of real-time interactive redraw at print scale.
+
+Rationale for deferral:
+
+- current effort is still focused on validating print presets and chart readability
+- web interaction requirements and performance targets are still being reviewed
+- premature implementation would increase scope before preset decisions are stable
 
 ## Definition Of Done
 

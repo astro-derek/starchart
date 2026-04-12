@@ -28,6 +28,22 @@ RA_GRID_LABEL_STEP = 10
 RA_GRID_TICK_STEP = 10
 RA_TICK_HALF_HEIGHT_DEGREES = 0.2
 LABEL_SEARCH_ANGLE_STEP = 5
+LABEL_HALO_WIDTH = 2
+GRID_ALPHA_BY_PROJECTION = {
+    "stereo": 0.7,
+    "polar": 0.62,
+    "gnomonic": 0.5,
+}
+CONSTELLATION_ALPHA_BY_PROJECTION = {
+    "stereo": 0.75,
+    "polar": 0.62,
+    "gnomonic": 0.55,
+}
+CONSTELLATION_BORDER_ALPHA_BY_PROJECTION = {
+    "stereo": 0.72,
+    "polar": 0.6,
+    "gnomonic": 0.52,
+}
 
 
 def draw_chart(data, ngc, args, runtime):
@@ -165,7 +181,13 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                 theme.label,
             )
             if point:
-                chart.text((point["x"], point["y"]), row.name, font=row.font, fill=theme.label)
+                draw_text_with_halo(
+                    chart,
+                    (point["x"], point["y"]),
+                    row.name,
+                    row.font,
+                    theme.star_label,
+                )
         count += 1
         progress(runtime, count, len(data))
 
@@ -185,11 +207,12 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                     theme.label,
                 )
                 if point:
-                    chart.text(
+                    draw_text_with_halo(
+                        chart,
                         (point["x"], point["y"] + NGC_LABEL_Y_OFFSET),
                         row.name,
-                        font=row.font,
-                        fill=theme.label,
+                        row.font,
+                        theme.ngc_label,
                     )
         count += 1
         progress(runtime, count, len(ngc))
@@ -224,6 +247,10 @@ def draw_ecliptic(chart, args, theme):
 
 
 def draw_borders(chart, args, runtime, theme):
+    border_color = with_alpha(
+        theme.con_borders,
+        CONSTELLATION_BORDER_ALPHA_BY_PROJECTION.get(args.type, 1.0),
+    )
     boundaries = load_boundaries()
     current = ""
     previous = None
@@ -233,7 +260,7 @@ def draw_borders(chart, args, runtime, theme):
         if coords and previous and row["con"] == current:
             chart.line(
                 [(previous["x"], previous["y"]), (coords["x"], coords["y"])],
-                fill=theme.con_borders,
+                fill=border_color,
                 width=args.con_line_width,
             )
         current = row["con"]
@@ -242,6 +269,10 @@ def draw_borders(chart, args, runtime, theme):
 
 
 def draw_polar_figures(chart, args, runtime, theme):
+    figure_color = with_alpha(
+        theme.constellations,
+        CONSTELLATION_ALPHA_BY_PROJECTION.get(args.type, 1.0),
+    )
     lines = load_figures()
     count = 0
     for row in lines:
@@ -251,7 +282,7 @@ def draw_polar_figures(chart, args, runtime, theme):
             if end is not None:
                 chart.line(
                     [(start["x"], start["y"]), (end["x"], end["y"])],
-                    fill=theme.constellations,
+                    fill=figure_color,
                     width=args.figure_line_width,
                 )
         count += 1
@@ -259,6 +290,10 @@ def draw_polar_figures(chart, args, runtime, theme):
 
 
 def draw_ra_figures(chart, args, runtime, theme):
+    figure_color = with_alpha(
+        theme.constellations,
+        CONSTELLATION_ALPHA_BY_PROJECTION.get(args.type, 1.0),
+    )
     lines = load_figures()
     count = 0
     for row in lines:
@@ -268,7 +303,7 @@ def draw_ra_figures(chart, args, runtime, theme):
             if end is not None:
                 chart.line(
                     [(start["x"], start["y"]), (end["x"], end["y"])],
-                    fill=theme.constellations,
+                    fill=figure_color,
                     width=args.figure_line_width,
                 )
         count += 1
@@ -292,6 +327,7 @@ def draw_names(chart, args, runtime, theme):
 
 
 def draw_declination_lines(chart, args, runtime, theme):
+    grid_color = with_alpha(theme.coordinates, GRID_ALPHA_BY_PROJECTION.get(args.type, 1.0))
     label_step = DECLINATION_GRID_LABEL_STEP
     start_dec = -90
     end_dec = 90
@@ -327,7 +363,7 @@ def draw_declination_lines(chart, args, runtime, theme):
             if point and previous:
                 chart.line(
                     [(previous["x"], previous["y"]), (point["x"], point["y"])],
-                    fill=theme.coordinates,
+                    fill=grid_color,
                     width=args.tick_width,
                 )
             if tick % label_step == 0:
@@ -348,7 +384,7 @@ def draw_declination_lines(chart, args, runtime, theme):
             if point and point2 and previous:
                 chart.line(
                     [(point["x"], point["y"]), (point2["x"], point2["y"])],
-                    fill=theme.coordinates,
+                    fill=grid_color,
                     width=args.tick_width,
                 )
             previous = point2
@@ -358,6 +394,7 @@ def draw_declination_lines(chart, args, runtime, theme):
 
 
 def draw_ra_lines(chart, args, runtime, theme):
+    grid_color = with_alpha(theme.coordinates, GRID_ALPHA_BY_PROJECTION.get(args.type, 1.0))
     start_ra = 0
     end_ra = 24
     label_step = RA_GRID_LABEL_STEP
@@ -393,7 +430,7 @@ def draw_ra_lines(chart, args, runtime, theme):
             if point and previous:
                 chart.line(
                     [(previous["x"], previous["y"]), (point["x"], point["y"])],
-                    fill=theme.coordinates,
+                    fill=grid_color,
                     width=args.tick_width,
                 )
                 if dec % label_step == 0:
@@ -401,7 +438,7 @@ def draw_ra_lines(chart, args, runtime, theme):
                         (point["x"] + 10, point["y"] + 10),
                         f"{dec}\u00b0",
                         font=runtime.fonts.arial,
-                        fill=theme.coordinates,
+                        fill=grid_color,
                     )
             previous = point
         ra += 1
@@ -415,7 +452,7 @@ def draw_ra_lines(chart, args, runtime, theme):
             if point and point2:
                 chart.line(
                     [(point["x"], point["y"]), (point2["x"], point2["y"])],
-                    fill=theme.coordinates,
+                    fill=grid_color,
                     width=args.tick_width,
                 )
         count += 1
@@ -463,6 +500,32 @@ def find_free(point, text, font, image, radius, hip, rmax, label_color):
                 break
 
     return {"x": x_pos, "y": y_pos}
+
+
+def draw_text_with_halo(chart, position, text, font, fill_color):
+    halo_color = choose_halo_color(fill_color)
+    chart.text(
+        position,
+        text,
+        font=font,
+        fill=fill_color,
+        stroke_width=LABEL_HALO_WIDTH,
+        stroke_fill=halo_color,
+    )
+
+
+def choose_halo_color(fill_color):
+    red, green, blue, _alpha = fill_color
+    luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+    if luminance > 0.6:
+        return (12, 16, 20, 220)
+    return (248, 248, 248, 220)
+
+
+def with_alpha(color, alpha_scale):
+    red, green, blue, alpha = color
+    scaled_alpha = max(0, min(255, round(alpha * alpha_scale)))
+    return (red, green, blue, scaled_alpha)
 
 
 def calc_rad(mag):

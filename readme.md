@@ -72,7 +72,7 @@ python -m starchart --page-size A2 --theme atlas --type stereo --ra 6 --dec 0 --
 
 Supported page sizes currently include `A0`, `A1`, `A2`, `A3`, and `A4`. Use `--orientation landscape` to swap the preset width and height. Manual flags such as `--width`, `--height`, `--scaleR`, `--factor`, and the font-size flags still override preset defaults when needed.
 
-Supported themes currently include `paper`, `atlas`, and `dark`.
+Supported themes currently include `paper`, `atlas`, `dark`, `ember`, `cyber`, `solarized_bright`, `lagoon`, `sunset_pop`, `noir_neon`, `volcano`, and `daylight_blueprint`.
 
 If you install the package, you can replace `python -m starchart` with `starchart` in the examples above.
 
@@ -96,7 +96,7 @@ To generate comparison batches for page-size and theme tuning, use:
 python scripts/generate_preset_study.py --page-sizes A4 A3 A2 --themes paper atlas dark --dry-run
 ```
 
-Remove `--dry-run` to execute the generated study commands. Outputs are written under `generated/preset_studies/` by default.
+Remove `--dry-run` to execute the generated study commands. Outputs are written under `generated/review/` by default, and the selected review folder is cleared on each non-dry run.
 
 ## Runtime Catalog Workflow
 
