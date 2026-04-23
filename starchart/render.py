@@ -48,6 +48,20 @@ CONSTELLATION_BORDER_ALPHA_BY_PROJECTION = {
     "gnomonic": 0.52,
 }
 
+# ---------------------------------------------------------------------------
+# Legend layout constants
+# ---------------------------------------------------------------------------
+LEGEND_MARGIN = 20           # px gap from canvas edge
+LEGEND_PADDING = 10          # inner padding inside legend box
+LEGEND_SYMBOL_AREA = 24      # px width reserved for the symbol column
+LEGEND_TEXT_GAP = 6          # gap between symbol column and text
+LEGEND_ROW_HEIGHT = 20       # px height per legend row
+LEGEND_SECTION_GAP = 8       # extra vertical space before each section header
+LEGEND_STAR_BRIGHT_R = 6     # star symbol radii (px)
+LEGEND_STAR_MEDIUM_R = 4
+LEGEND_STAR_FAINT_R = 2
+LEGEND_DSO_R = 7             # half-size for DSO symbols (px)
+
 
 # ---------------------------------------------------------------------------
 # NGC type classification helpers
@@ -296,6 +310,10 @@ def draw_chart(data, ngc, args, runtime):
 
     if args.labels:
         draw_labels(chart, image, ngc, data, args, runtime, theme)
+
+    if getattr(args, "legend", True):
+        console("drawing legend...")
+        draw_legend(chart, image, args, runtime, theme)
 
     console("finished drawing.")
     return image
@@ -745,6 +763,142 @@ def find_free(point, text, font, image, radius, hip, rmax, label_color, grid=Non
                     break
             if free:
                 return {"x": x_pos, "y": y_pos}
+
+
+# ---------------------------------------------------------------------------
+# Legend helpers
+# ---------------------------------------------------------------------------
+
+_LEGEND_STAR_ITEMS = [
+    ("Bright star (mag 1)", "star_bright"),
+    ("Medium star (mag 3)", "star_medium"),
+    ("Faint star (mag 6)", "star_faint"),
+    ("Multiple star", "multiple"),
+    ("Double star (WDS)", "double"),
+]
+
+_LEGEND_DSO_ITEMS = [
+    ("Galaxy", "GALAXY"),
+    ("Open cluster", "OPEN_CLUSTER"),
+    ("Globular cluster", "GLOBULAR"),
+    ("Planetary nebula", "PLANETARY_NEBULA"),
+    ("Nebula / HII region", "NEBULA"),
+    ("Star group", "STAR_GROUP"),
+]
+
+
+def _draw_legend_symbol(chart, cx, cy, kind, theme):
+    """Draw a fixed-size legend symbol centred at (cx, cy)."""
+    c = theme.ink
+    if kind == "star_bright":
+        r = LEGEND_STAR_BRIGHT_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+    elif kind == "star_medium":
+        r = LEGEND_STAR_MEDIUM_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+    elif kind == "star_faint":
+        r = LEGEND_STAR_FAINT_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+    elif kind == "multiple":
+        r = LEGEND_STAR_MEDIUM_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+        chart.line((cx - r - 1, cy, cx + r + 1, cy), fill=c)
+    elif kind == "double":
+        r = LEGEND_STAR_FAINT_R + 1
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+        ring_r = r + NGC_DOUBLE_RING_OFFSET
+        chart.ellipse(
+            (cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r), outline=c
+        )
+    elif kind == "GALAXY":
+        rx, ry = LEGEND_DSO_R, max(3, LEGEND_DSO_R // 2)
+        pts = _rotated_ellipse_points(cx, cy, rx, ry, 0.0)
+        chart.polygon(pts, outline=c)
+    elif kind == "OPEN_CLUSTER":
+        _draw_dashed_circle(chart, cx, cy, LEGEND_DSO_R, c)
+    elif kind == "GLOBULAR":
+        r = LEGEND_DSO_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c)
+        chart.line([(cx - r, cy), (cx + r, cy)], fill=c)
+        chart.line([(cx, cy - r), (cx, cy + r)], fill=c)
+    elif kind == "PLANETARY_NEBULA":
+        r = max(3, LEGEND_DSO_R - 2)
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c)
+        tick = 3
+        for angle_deg in (0, 90, 180, 270):
+            a = math.radians(angle_deg)
+            x0 = cx + (r + 1) * math.cos(a)
+            y0 = cy + (r + 1) * math.sin(a)
+            x1 = cx + (r + tick) * math.cos(a)
+            y1 = cy + (r + tick) * math.sin(a)
+            chart.line([(x0, y0), (x1, y1)], fill=c)
+    elif kind == "NEBULA":
+        rx, ry = LEGEND_DSO_R, max(3, LEGEND_DSO_R // 2)
+        pts = _rotated_ellipse_points(cx, cy, rx, ry, 0.0, n=4)
+        for i in range(4):
+            p0 = pts[i]
+            p1 = pts[(i + 1) % 4]
+            mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+            chart.line([p0, mid], fill=c)
+    elif kind == "STAR_GROUP":
+        r = LEGEND_DSO_R
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=c)
+        ri = max(2, r * 0.6)
+        _draw_dashed_circle(chart, cx, cy, ri, c, n_dashes=6)
+
+
+def draw_legend(chart, image, args, runtime, theme):
+    """Draw a symbol legend in the bottom-left corner of the chart."""
+    font = runtime.fonts.arial_small
+
+    # Measure text to compute box width
+    all_labels = (
+        ["STARS"] + [lbl for lbl, _ in _LEGEND_STAR_ITEMS]
+        + ["DEEP-SKY OBJECTS"] + [lbl for lbl, _ in _LEGEND_DSO_ITEMS]
+    )
+    text_widths = [get_text_size(font, lbl)[0] for lbl in all_labels]
+    max_text_w = max(text_widths)
+    _, char_h = get_text_size(font, "Ay")
+    row_h = max(char_h + 4, LEGEND_ROW_HEIGHT)
+
+    n_items = len(_LEGEND_STAR_ITEMS) + len(_LEGEND_DSO_ITEMS)
+    box_w = (
+        LEGEND_PADDING * 2 + LEGEND_SYMBOL_AREA + LEGEND_TEXT_GAP + max_text_w
+    )
+    box_h = (
+        LEGEND_PADDING * 2
+        + 2 * (row_h + LEGEND_SECTION_GAP)   # two section headers
+        + n_items * row_h
+    )
+
+    canvas_w, canvas_h = image.size
+    bx = LEGEND_MARGIN
+    by = canvas_h - LEGEND_MARGIN - box_h
+
+    # Background box
+    chart.rectangle(
+        (bx, by, bx + box_w, by + box_h),
+        fill=theme.background,
+        outline=theme.frame,
+    )
+
+    # Column positions
+    sx = bx + LEGEND_PADDING + LEGEND_SYMBOL_AREA // 2  # symbol centre x
+    tx = bx + LEGEND_PADDING + LEGEND_SYMBOL_AREA + LEGEND_TEXT_GAP  # text left x
+    cy = by + LEGEND_PADDING
+
+    def draw_section(header, items):
+        nonlocal cy
+        chart.text((bx + LEGEND_PADDING, cy), header, font=font, fill=theme.label)
+        cy += row_h + LEGEND_SECTION_GAP
+        for lbl, kind in items:
+            item_cy = cy + row_h // 2
+            _draw_legend_symbol(chart, sx, item_cy, kind, theme)
+            chart.text((tx, cy + (row_h - char_h) // 2), lbl, font=font, fill=theme.label)
+            cy += row_h
+
+    draw_section("STARS", _LEGEND_STAR_ITEMS)
+    draw_section("DEEP-SKY OBJECTS", _LEGEND_DSO_ITEMS)
 
 
 def draw_text_with_halo(chart, position, text, font, fill_color):

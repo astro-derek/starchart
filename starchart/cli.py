@@ -226,6 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="INFO",
         help="logging verbosity for status output",
     )
+    parser.add_argument(
+        "--legend",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw symbol legend in the corner of the chart (use --no-legend to disable)",
+    )
     return parser
 
 

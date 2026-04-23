@@ -76,3 +76,4 @@ class ChartSettings:
     log_level: str
     projection_context: Any = None
     doubles_set: Any = None  # frozenset of HIP IDs known to be doubles
+    legend: bool = True
