@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from starchart.catalog import CATALOG_EPOCH_J1991_25
 from starchart.presets import resolve_theme
-from starchart.projections import get_coords
+from starchart.projections import get_coords, pixels_per_arcmin
 from starchart.render_catalog import is_multiple_star, precess_equatorial
 from starchart.resources import get_text_size
 from starchart.sky_data import load_boundaries, load_figures, load_names
@@ -17,6 +17,8 @@ RADIANS = math.pi / 180
 
 NGC_HALF_WIDTH = 10
 NGC_HALF_HEIGHT = 5
+NGC_MIN_RADIUS_PX = 4        # minimum half-size in pixels for any NGC symbol
+NGC_DOUBLE_RING_OFFSET = 3   # extra pixels for the doubles outer ring
 ECLIPTIC_MARKER_RADIUS = 3
 POLAR_GUIDE_DEC_OFFSET = 1
 POLAR_GUIDE_HALF_TURN_HOURS = 12
@@ -45,6 +47,139 @@ CONSTELLATION_BORDER_ALPHA_BY_PROJECTION = {
     "polar": 0.6,
     "gnomonic": 0.52,
 }
+
+
+# ---------------------------------------------------------------------------
+# NGC type classification helpers
+# ---------------------------------------------------------------------------
+
+def _classify_ngc_type(raw_type: str) -> str:
+    """Map a raw NGC type string to a broad rendering category."""
+    t = raw_type.strip()
+    tu = t.upper()
+    if not t or tu == "NF":
+        return "UNKNOWN"
+    if tu == "OCL":
+        return "OPEN_CLUSTER"
+    if tu in ("GCL", "GC"):
+        return "GLOBULAR"
+    if tu == "PN":
+        return "PLANETARY_NEBULA"
+    if "EN" in tu or "RN" in tu:
+        return "NEBULA"
+    if t.startswith("*"):
+        return "STAR_GROUP"
+    first = tu[0] if tu else ""
+    if first in ("S", "E", "I") or tu.startswith("SB") or tu.startswith("BCD"):
+        return "GALAXY"
+    return "UNKNOWN"
+
+
+def _ngc_half_sizes(row, ppm: float, scale_r: float) -> tuple[float, float]:
+    """Return (half_major_px, half_minor_px) for an NGC object.
+
+    Uses the catalog major/minor axes when available; falls back to the
+    legacy hard-coded default otherwise.
+    """
+    if row.ngc_major > 0:
+        half_major = max(row.ngc_major * ppm / 2.0, NGC_MIN_RADIUS_PX) * scale_r
+        minor = row.ngc_minor if row.ngc_minor > 0 else row.ngc_major * 0.5
+        half_minor = max(minor * ppm / 2.0, NGC_MIN_RADIUS_PX * 0.5) * scale_r
+    else:
+        half_major = NGC_HALF_WIDTH * scale_r
+        half_minor = NGC_HALF_HEIGHT * scale_r
+    return half_major, half_minor
+
+
+def _rotated_ellipse_points(cx, cy, rx, ry, pa_deg: float, n: int = 32):
+    """Return a list of (x, y) polygon vertices for a rotated ellipse.
+
+    pa_deg is the position angle in degrees (N through E).  Screen Y is
+    inverted relative to celestial N, so we negate the angle.
+    """
+    angle = math.radians(-pa_deg)
+    cos_a = math.cos(angle)
+    sin_a = math.sin(angle)
+    pts = []
+    for i in range(n):
+        theta = 2 * math.pi * i / n
+        x = rx * math.cos(theta)
+        y = ry * math.sin(theta)
+        pts.append((cx + x * cos_a - y * sin_a, cy + x * sin_a + y * cos_a))
+    return pts
+
+
+def _draw_dashed_circle(chart, cx, cy, r, color, n_dashes: int = 10):
+    """Draw a dashed circle as alternating arc segments."""
+    for i in range(n_dashes):
+        theta0 = 2 * math.pi * (2 * i) / (2 * n_dashes)
+        theta1 = 2 * math.pi * (2 * i + 1) / (2 * n_dashes)
+        steps = max(3, int(r * (theta1 - theta0)))
+        pts = []
+        for s in range(steps + 1):
+            a = theta0 + (theta1 - theta0) * s / steps
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        if len(pts) >= 2:
+            chart.line(pts, fill=color)
+
+
+def _draw_ngc_symbol(chart, row, cx, cy, half_major, half_minor, color, ngc_class):
+    """Draw the appropriate NGC symbol for the given object class."""
+    pa = row.ngc_pa
+
+    if ngc_class == "GALAXY":
+        # Filled ellipse outline, rotated to PA
+        pts = _rotated_ellipse_points(cx, cy, half_major, half_minor, pa)
+        chart.polygon(pts, outline=color)
+
+    elif ngc_class == "OPEN_CLUSTER":
+        # Dashed circle
+        _draw_dashed_circle(chart, cx, cy, half_major, color)
+
+    elif ngc_class == "GLOBULAR":
+        # Solid circle with horizontal + vertical cross
+        r = half_major
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color)
+        chart.line([(cx - r, cy), (cx + r, cy)], fill=color)
+        chart.line([(cx, cy - r), (cx, cy + r)], fill=color)
+
+    elif ngc_class == "PLANETARY_NEBULA":
+        # Small circle with four outward ticks
+        r = half_major
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color)
+        tick = max(3, r * 0.6)
+        for angle_deg in (0, 90, 180, 270):
+            a = math.radians(angle_deg)
+            x0 = cx + (r + 1) * math.cos(a)
+            y0 = cy + (r + 1) * math.sin(a)
+            x1 = cx + (r + tick) * math.cos(a)
+            y1 = cy + (r + tick) * math.sin(a)
+            chart.line([(x0, y0), (x1, y1)], fill=color)
+
+    elif ngc_class == "NEBULA":
+        # Dashed rectangle aligned to PA
+        pts = _rotated_ellipse_points(cx, cy, half_major, half_minor, pa, n=4)
+        # draw as 4 dashed sides
+        for i in range(4):
+            p0 = pts[i]
+            p1 = pts[(i + 1) % 4]
+            mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
+            chart.line([p0, mid], fill=color)
+            # leave a gap (skip second half)
+
+    elif ngc_class == "STAR_GROUP":
+        # Circle with an inner dotted ring suggestion
+        r = half_major
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), outline=color)
+        ri = max(2, r * 0.6)
+        _draw_dashed_circle(chart, cx, cy, ri, color, n_dashes=6)
+
+    else:
+        # Default: simple ellipse (legacy behaviour)
+        chart.ellipse(
+            (cx - half_major, cy - half_minor, cx + half_major, cy + half_minor),
+            outline=color,
+        )
 
 
 def get_epoch_coords(ra, dec, args):
@@ -135,17 +270,17 @@ def draw_chart(data, ngc, args, runtime):
 
 
 def draw_ngc(chart, ngc, args, runtime, theme):
+    ppm = pixels_per_arcmin(args.projection_context)
     count = 0
     drawn = 0
     for row in ngc:
         if row.mag <= args.ngc_max or row.name.startswith("M"):
             drawn += 1
-            point = row.point
-            x0 = point.x - NGC_HALF_WIDTH * args.scaleR
-            y0 = point.y - NGC_HALF_HEIGHT * args.scaleR
-            x1 = point.x + NGC_HALF_WIDTH * args.scaleR
-            y1 = point.y + NGC_HALF_HEIGHT * args.scaleR
-            chart.ellipse((x0, y0, x1, y1), outline=theme.ink)
+            cx = row.point.x
+            cy = row.point.y
+            half_major, half_minor = _ngc_half_sizes(row, ppm, args.scaleR)
+            ngc_class = _classify_ngc_type(row.ngc_type)
+            _draw_ngc_symbol(chart, row, cx, cy, half_major, half_minor, theme.ink, ngc_class)
         count += 1
         progress(runtime, count, len(ngc))
     console(f"drew {drawn} ngc objects")
@@ -166,6 +301,20 @@ def draw_stars(chart, data, args, runtime, theme):
         if is_multiple_star(row.prox) and radius >= 2:
             center_y = y0 + ((y1 - y0) / 2)
             chart.line((x0 - 1, center_y, x1 + 1, center_y), fill=theme.ink)
+
+        # Catalog double-star indicator: outer open ring
+        if row.is_catalog_double:
+            ring_r = radius * args.scaleR + NGC_DOUBLE_RING_OFFSET
+            chart.ellipse(
+                (
+                    point.x - ring_r,
+                    point.y - ring_r,
+                    point.x + ring_r,
+                    point.y + ring_r,
+                ),
+                outline=theme.ink,
+            )
+
         count += 1
         progress(runtime, count, len(data))
     console(f"drew {len(data)} stars")
@@ -398,8 +547,9 @@ def draw_declination_lines(chart, args, runtime, theme):
         ra = start_ra
         previous = None
         while ra <= end_ra:
-            point = get_coords(ra - DECLINATION_TICK_HALF_WIDTH_HOURS, dec, args.projection_context)
-            point2 = get_coords(ra + DECLINATION_TICK_HALF_WIDTH_HOURS, dec, args.projection_context)
+            ctx = args.projection_context
+            point = get_coords(ra - DECLINATION_TICK_HALF_WIDTH_HOURS, dec, ctx)
+            point2 = get_coords(ra + DECLINATION_TICK_HALF_WIDTH_HOURS, dec, ctx)
             if point and point2 and previous:
                 chart.line(
                     [(point["x"], point["y"]), (point2["x"], point2["y"])],

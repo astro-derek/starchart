@@ -8,9 +8,9 @@ from starchart.models import ChartSettings
 from starchart.presets import (
     PAGE_SIZES,
     THEMES,
+    render_defaults_for_page_size,
     resolve_label_limit_default,
     resolve_mag_default,
-    render_defaults_for_page_size,
     resolve_page_dimensions,
 )
 from starchart.resources import resolve_output_path

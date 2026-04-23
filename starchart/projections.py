@@ -146,3 +146,19 @@ def transform_gnomonic(point: dict[str, float], context: ProjectionContext) -> N
     scale = (context.width * context.factor / 2) / math.tan((context.fov * RADIANS_PER_DEGREE) / 2)
     point["x"] = (point["x"] * scale) + (context.width * context.factor / 2)
     point["y"] = (point["y"] * scale) + (context.height * context.factor / 2)
+
+
+def pixels_per_arcmin(context: ProjectionContext) -> float:
+    """Return an approximate pixels-per-arcminute scale at the chart centre.
+
+    Uses a 1-arcminute finite difference in declination so the result is
+    valid for all three projections without any projection-specific math.
+    """
+    delta_deg = 1.0 / 60.0  # 1 arcminute
+    c0 = get_coords(context.ra, context.dec, context)
+    c1 = get_coords(context.ra, context.dec + delta_deg, context)
+    if c0 is None or c1 is None:
+        return 1.0
+    dx = c1["x"] - c0["x"]
+    dy = c1["y"] - c0["y"]
+    return math.sqrt(dx * dx + dy * dy)

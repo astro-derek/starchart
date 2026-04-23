@@ -24,15 +24,15 @@ from starchart.catalog import (
     TYC2_PM_RA,
     TYC2_RA_DEG,
     TYC2_TYC,
-    parse_tyc_main_id,
-    is_tycho2_row,
-    get_row_value,
-    tycho2_vmag,
     VMAG,
     decode_binary_text,
+    get_row_value,
+    is_tycho2_row,
     iter_runtime_records,
     iter_text_catalog_rows,
+    parse_tyc_main_id,
     runtime_catalog_path,
+    tycho2_vmag,
 )
 from starchart.models import RenderObject, ScreenPoint
 
@@ -46,19 +46,20 @@ class CatalogFonts:
 
 def load_stars(args, fonts: CatalogFonts, fix_name, get_coords, console, progress, tycho_rows: int):
     binary_catalog = runtime_catalog_path(args.catalogue)
+    doubles_set = args.doubles_set or frozenset()
     if args.catalog_format == "binary":
         return load_stars_binary(
-            args, binary_catalog, fonts, fix_name, get_coords, console, progress
+            args, binary_catalog, fonts, fix_name, get_coords, console, progress, doubles_set
         )
     if args.catalog_format == "auto" and binary_catalog.exists():
         return load_stars_binary(
-            args, binary_catalog, fonts, fix_name, get_coords, console, progress
+            args, binary_catalog, fonts, fix_name, get_coords, console, progress, doubles_set
         )
 
     stars = []
     line_no = 1
     for raw in iter_text_catalog_rows(args.catalogue):
-        star = parse_star(raw, args, fonts, fix_name, get_coords)
+        star = parse_star(raw, args, fonts, fix_name, get_coords, doubles_set)
         if star:
             stars.append(star)
 
@@ -69,12 +70,15 @@ def load_stars(args, fonts: CatalogFonts, fix_name, get_coords, console, progres
 
 
 def load_stars_binary(
-    args, binary_catalog, fonts: CatalogFonts, fix_name, get_coords, console, progress
+    args, binary_catalog, fonts: CatalogFonts, fix_name, get_coords, console, progress,
+    doubles_set=None,
 ):
     if not binary_catalog.exists():
         raise FileNotFoundError(f"Binary catalog not found: {binary_catalog}")
 
     console(f"loading stars from binary cache {binary_catalog.name}...")
+    if doubles_set is None:
+        doubles_set = frozenset()
     stars = []
     file_size = binary_catalog.stat().st_size
     if file_size % RUNTIME_CATALOG_RECORD_PM.size == 0:
@@ -84,7 +88,7 @@ def load_stars_binary(
 
     count = 0
     for record in iter_runtime_records(binary_catalog):
-        star = parse_binary_star(record, args, fonts, fix_name, get_coords)
+        star = parse_binary_star(record, args, fonts, fix_name, get_coords, doubles_set)
         if star:
             stars.append(star)
 
@@ -94,7 +98,7 @@ def load_stars_binary(
     return stars
 
 
-def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
+def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set=None):
     pm_ra = 0.0
     pm_dec = 0.0
     if len(record) == 9:
@@ -131,6 +135,8 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
         label_name = hip_value or tyc_value
         font = fonts.hip_label
 
+    is_double = _is_known_double(hip_value, doubles_set)
+
     return RenderObject(
         name=label_name,
         con=constellation,
@@ -139,12 +145,13 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
         font=font,
         prox=prox,
         hip=hip_value,
+        is_catalog_double=is_double,
     )
 
 
-def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords):
+def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set=None):
     if is_tycho2_row(row):
-        return parse_star_tycho2(row, args, fonts, fix_name, get_coords)
+        return parse_star_tycho2(row, args, fonts, fix_name, get_coords, doubles_set)
 
     mag = float(row[VMAG])
     if mag > args.mag:
@@ -172,6 +179,9 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords):
             label_name = row[HIP].strip() or row[TYC].strip()
             font = fonts.hip_label
 
+    hip_value = row[HIP]
+    is_double = _is_known_double(hip_value, doubles_set)
+
     return RenderObject(
         name=label_name,
         con=constellation,
@@ -179,11 +189,12 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords):
         mag=mag,
         font=font,
         prox=row[PROX].strip(),
-        hip=row[HIP],
+        hip=hip_value,
+        is_catalog_double=is_double,
     )
 
 
-def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords):
+def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set=None):
     mag = tycho2_vmag(row)
     if mag > args.mag:
         return None
@@ -241,7 +252,9 @@ def parse_float(value, default=0.0):
         return default
 
 
-def apply_epoch_offset(ra_hours, dec_degrees, pm_ra_mas_per_year, pm_dec_mas_per_year, target_epoch):
+def apply_epoch_offset(
+    ra_hours, dec_degrees, pm_ra_mas_per_year, pm_dec_mas_per_year, target_epoch
+):
     delta_years = target_epoch - CATALOG_EPOCH_J1991_25
     if delta_years == 0:
         return (ra_hours, dec_degrees)
@@ -307,7 +320,8 @@ def load_ngc(args, fonts: CatalogFonts, get_coords, console):
 
             name = ""
             if cols[24].find('"M ') != -1:
-                name = cols[24].replace('"', "")
+                # Strip quotes and remove the space so "M 42" → "M42"
+                name = cols[24].replace('"', "").replace("M ", "M")
             else:
                 name = cols[0] + cols[1]
 
@@ -317,6 +331,12 @@ def load_ngc(args, fonts: CatalogFonts, get_coords, console):
                 cols[16] = 99
 
             mag = float(cols[16])
+
+            raw_type = cols[22].strip().strip('"') if len(cols) > 22 else ""
+            major_arcmin = _parse_ngc_float(cols[19]) if len(cols) > 19 else 0.0
+            minor_arcmin = _parse_ngc_float(cols[20]) if len(cols) > 20 else 0.0
+            pa_deg = _parse_ngc_float(cols[21]) if len(cols) > 21 else 0.0
+
             coords = get_coords(ra, dec, args.projection_context)
             if coords:
                 rows.append(
@@ -328,12 +348,23 @@ def load_ngc(args, fonts: CatalogFonts, get_coords, console):
                         font=fonts.ngc_label,
                         prox="999",
                         hip="",
+                        ngc_type=raw_type,
+                        ngc_major=major_arcmin,
+                        ngc_minor=minor_arcmin,
+                        ngc_pa=pa_deg,
                     )
                 )
                 ngc_count += 1
 
     console(f"returning {ngc_count} ngc objects")
     return rows
+
+
+def _parse_ngc_float(s: str) -> float:
+    try:
+        return float(s.strip())
+    except (ValueError, AttributeError):
+        return 0.0
 
 
 def ngc_ra(hours, minutes, seconds):
@@ -359,4 +390,14 @@ def is_multiple_star(prox_value) -> bool:
     try:
         return float(prox_value) != 999.0
     except (TypeError, ValueError):
+        return False
+
+
+def _is_known_double(hip_str: str, doubles_set) -> bool:
+    """Return True if the HIP ID appears in the doubles catalog."""
+    if not doubles_set or not hip_str:
+        return False
+    try:
+        return int(hip_str.strip()) in doubles_set
+    except (ValueError, AttributeError):
         return False

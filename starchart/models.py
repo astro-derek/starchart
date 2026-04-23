@@ -19,6 +19,11 @@ class RenderObject:
     font: object
     prox: str | float
     hip: str
+    ngc_type: str = ""
+    ngc_major: float = 0.0  # major axis in arcminutes (from NGC catalog)
+    ngc_minor: float = 0.0  # minor axis in arcminutes
+    ngc_pa: float = 0.0     # position angle in degrees (N through E)
+    is_catalog_double: bool = False
 
 
 @dataclass
@@ -70,3 +75,4 @@ class ChartSettings:
     theme: str
     log_level: str
     projection_context: Any = None
+    doubles_set: Any = None  # frozenset of HIP IDs known to be doubles

@@ -9,6 +9,7 @@ from starchart.query import run_query
 from starchart.render import draw_chart
 from starchart.render_catalog import CatalogFonts, load_ngc, load_stars
 from starchart.resources import load_runtime_fonts
+from starchart.sky_data import load_doubles_index
 from starchart.terminal import configure_logging, console, progress
 
 TYCHO_ROWS = 2558647
@@ -41,6 +42,7 @@ def main(params=None):
 
 def create_chart(args, runtime):
     args.projection_context = build_projection_context(args)
+    args.doubles_set = load_doubles_index()
     fonts = CatalogFonts(
         star_label=runtime.fonts.times,
         hip_label=runtime.fonts.arial,

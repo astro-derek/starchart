@@ -52,3 +52,26 @@ def load_names(data_dir: Path = DATA_DIR):
                 }
             )
     return names
+
+
+def load_doubles_index(data_dir: Path = DATA_DIR) -> frozenset:
+    """Return a frozenset of integer HIP IDs that appear in the doubles catalog.
+
+    Reads doubles2.txt (Washington Double Star / HIP cross-match). Each line
+    has the form:
+        <flags>  <HIP>  <coord-designator>  <WDS-designation>
+    where <HIP> is the second whitespace-delimited token.
+    """
+    doubles_path = data_dir / "doubles2.txt"
+    if not doubles_path.exists():
+        return frozenset()
+    hip_ids: set[int] = set()
+    with doubles_path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) >= 2:
+                try:
+                    hip_ids.add(int(parts[1]))
+                except ValueError:
+                    pass
+    return frozenset(hip_ids)
