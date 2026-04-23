@@ -4,9 +4,10 @@ import math
 
 from PIL import Image, ImageDraw
 
+from starchart.catalog import CATALOG_EPOCH_J1991_25
 from starchart.presets import resolve_theme
 from starchart.projections import get_coords
-from starchart.render_catalog import is_multiple_star
+from starchart.render_catalog import is_multiple_star, precess_equatorial
 from starchart.resources import get_text_size
 from starchart.sky_data import load_boundaries, load_figures, load_names
 from starchart.terminal import console, progress
@@ -44,6 +45,12 @@ CONSTELLATION_BORDER_ALPHA_BY_PROJECTION = {
     "polar": 0.6,
     "gnomonic": 0.52,
 }
+
+
+def get_epoch_coords(ra, dec, args):
+    if args.epoch != CATALOG_EPOCH_J1991_25:
+        ra, dec = precess_equatorial(ra, dec, CATALOG_EPOCH_J1991_25, args.epoch)
+    return get_coords(ra, dec, args.projection_context)
 
 
 def draw_chart(data, ngc, args, runtime):
@@ -226,7 +233,7 @@ def draw_ecliptic(chart, args, theme):
     for degree in range(1, 360):
         ra = float(degree) / 12
         dec = math.asin(sineps * math.sin(ra * RADIANS * 15)) * (180 / math.pi)
-        point = get_coords(ra, dec, args.projection_context)
+        point = get_epoch_coords(ra, dec, args)
         if not point:
             continue
 
@@ -256,7 +263,7 @@ def draw_borders(chart, args, runtime, theme):
     previous = None
     count = len(boundaries)
     for index, row in enumerate(boundaries, start=1):
-        coords = get_coords(row["ra"], row["dec"], args.projection_context)
+        coords = get_epoch_coords(row["ra"], row["dec"], args)
         if coords and previous and row["con"] == current:
             chart.line(
                 [(previous["x"], previous["y"]), (coords["x"], coords["y"])],
@@ -276,9 +283,15 @@ def draw_polar_figures(chart, args, runtime, theme):
     lines = load_figures()
     count = 0
     for row in lines:
-        start = get_coords(row["startRa"], row["startDec"], args.projection_context)
-        if row["startDec"] > -60 and row["endDec"] > -60 and start is not None:
-            end = get_coords(row["endRa"], row["endDec"], args.projection_context)
+        start_ra, start_dec = precess_equatorial(
+            row["startRa"], row["startDec"], CATALOG_EPOCH_J1991_25, args.epoch
+        )
+        end_ra, end_dec = precess_equatorial(
+            row["endRa"], row["endDec"], CATALOG_EPOCH_J1991_25, args.epoch
+        )
+        start = get_coords(start_ra, start_dec, args.projection_context)
+        if start_dec > -60 and end_dec > -60 and start is not None:
+            end = get_coords(end_ra, end_dec, args.projection_context)
             if end is not None:
                 chart.line(
                     [(start["x"], start["y"]), (end["x"], end["y"])],
@@ -297,9 +310,15 @@ def draw_ra_figures(chart, args, runtime, theme):
     lines = load_figures()
     count = 0
     for row in lines:
-        start = get_coords(row["startRa"], row["startDec"], args.projection_context)
-        if row["startRa"] > args.ra - 3 and row["endRa"] < args.ra + 3 and start is not None:
-            end = get_coords(row["endRa"], row["endDec"], args.projection_context)
+        start_ra, start_dec = precess_equatorial(
+            row["startRa"], row["startDec"], CATALOG_EPOCH_J1991_25, args.epoch
+        )
+        end_ra, end_dec = precess_equatorial(
+            row["endRa"], row["endDec"], CATALOG_EPOCH_J1991_25, args.epoch
+        )
+        start = get_coords(start_ra, start_dec, args.projection_context)
+        if start_ra > args.ra - 3 and end_ra < args.ra + 3 and start is not None:
+            end = get_coords(end_ra, end_dec, args.projection_context)
             if end is not None:
                 chart.line(
                     [(start["x"], start["y"]), (end["x"], end["y"])],
@@ -314,7 +333,7 @@ def draw_names(chart, args, runtime, theme):
     names = load_names()
     count = 0
     for name in names:
-        coords = get_coords(name["ra"], name["dec"], args.projection_context)
+        coords = get_epoch_coords(name["ra"], name["dec"], args)
         if coords:
             chart.text(
                 (coords["x"], coords["y"]),

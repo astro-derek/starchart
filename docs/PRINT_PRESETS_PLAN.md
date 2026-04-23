@@ -1,6 +1,6 @@
 # Print Presets And Themes Plan
 
-Last updated: 2026-04-12
+Last updated: 2026-04-13
 Status: In progress
 
 ## Goal
@@ -60,10 +60,10 @@ Validated outcomes so far:
 
 Not implemented yet:
 
-- no reviewed second-pass tuning update has been applied to `PAGE_RENDER_DEFAULTS`
+- stereo-focused tuning updates have been applied to `PAGE_RENDER_DEFAULTS` and projection-aware `mag` defaults, but polar and gnomonic confirmation is still pending
 - no named render-profile layer exists yet beyond page size plus theme
 - no page-area versus plot-area layout model exists for square projections
-- no per-page default for `mag` has been introduced
+- no named intent/profile layer exists above the current per-page default `mag` and label-density tables
 
 ## Current Constraints
 
@@ -411,6 +411,36 @@ Carry-forward questions for review:
 - do constellation figures feel too quiet in stereo after alpha reduction?
 - should border and figure alpha be unified or remain separately tuned?
 
+#### 2026-04-13: Stereo preset acceptance pass (`A2`, `A1`, `A0`)
+
+Objective:
+
+- confirm that the current large-format stereo defaults are good enough to freeze for now before moving on to cross-projection review
+
+Outcome:
+
+- accepted the current stereo defaults for `A2`, `A1`, and `A0` as good enough for the current print-tuning pass
+- confirmed that review renders should continue to land only under `generated/review/`
+- cleaned up an accidental nested output folder created by passing a `generated/...` path directly to the CLI
+
+Accepted stereo defaults now reflected in `starchart/presets.py`:
+
+- `A2`: `factor=1.5`, `scaleR=1.0`, `mag=8.0`, `labelLimit=4.0`
+- `A1`: `factor=1.0`, `scaleR=1.0`, `mag=10.0`, `labelLimit=7.0`
+- `A0`: `factor=1.0`, `scaleR=1.0`, `mag=14.0`, `labelLimit=6.0`
+
+Current stereo review status:
+
+- `A4`: accepted for now
+- `A3`: accepted for now
+- `A2`: accepted for stereo
+- `A1`: accepted for stereo
+- `A0`: accepted for stereo
+
+Confidence note:
+
+- this closes the stereo-only portion of Phase 2 for now, but does not yet close polar or gnomonic validation for the same page sizes
+
 ### Phase 3: Named Render Profiles
 
 Status: not started
@@ -493,20 +523,18 @@ Exit criteria:
 
 ## Recommended Next Session Start
 
-Review focused `A4` outputs first, then continue one paper size at a time.
+Stereo defaults are good enough for now across `A4` through `A0`. The next session should validate the same pages across the remaining chart families before starting named profiles.
 
 Suggested sequence:
 
 1. Review `generated/review/visual_pass1/` and score halo readability plus star/NGC label distinction by theme.
 2. Review `generated/review/visual_pass2/` against pass 1 and score grid readability vs clutter for each projection.
-3. Decide whether halo width stays at `2` or needs a micro-pass at `1` after line hierarchy changes.
-4. If needed, tune only `star_label` and `ngc_label` theme values and regenerate the same `A2` pass for direct comparison.
-
-5. Review `generated/review/current/A4_mag6_pass1/` and record accept/reject notes for star density, star prominence, and label proportion.
-6. If needed, run one more A4 micro-pass adjusting only `factor`, `scaleR`, and label fonts while keeping `mag=6` fixed.
-7. Once A4 is accepted, repeat the same focused workflow for A3 before returning to broad multi-size sweeps.
-8. Keep `PAGE_RENDER_DEFAULTS` unchanged until at least two chart families agree on improvements for the current size.
-9. Revisit whether `mag` should be page-size-specific after A4 and A3 focused passes are both scored.
+3. Run a focused `polar_north` confirmation pass for `A2`, `A1`, and `A0` with current defaults and a small theme set (`paper`, `atlas`, `dark`).
+4. Run the same focused confirmation pass for `gnomonic_detail`.
+5. Decide whether halo width stays at `2` or needs a micro-pass at `1` after the cross-projection review.
+6. If needed, tune only `star_label` and `ngc_label` theme values and regenerate the same `A2` pass for direct comparison.
+7. Keep `PAGE_RENDER_DEFAULTS` unchanged unless at least two chart families disagree with the accepted stereo settings for a given size.
+8. If polar and gnomonic remain acceptable, move to Phase 3 named render profiles.
 
 ## Study Workflow
 
@@ -548,6 +576,41 @@ Current best use of this script:
 - whether `mag` should vary by page size by default
 - whether named render profiles should be introduced before or after tuning the current page defaults
 - how much of the page should be reserved as margin for square projections
+
+## Deferred Research Topics
+
+### Solar System Objects (Planets, Minor Planets, Asteroids)
+
+Status: research required
+
+Questions to answer before implementation:
+
+- **Ephemeris source**: what is the best available Python-accessible ephemeris for planet positions?
+  - Options to evaluate: `astropy` (built-in ERFA/SOFA), `skyfield` (JPL DE440/DE421 kernels), `ephem` (legacy), direct VSOP87 implementation
+  - Criteria: license, accuracy at chart scales, install footprint, offline-capable
+- **Object scope**: which bodies should be supported in a first pass?
+  - Major planets: Mercury through Neptune (high value, well-determined orbits)
+  - Moon: useful for finder charts, but fast-moving — epoch must be exact
+  - Pluto / dwarf planets: lower priority
+  - Named asteroids and minor planets: likely deferred; requires MPC or SPICE kernel
+- **Data model**: how are solar system objects represented at render time?
+  - They are defined by a computed (RA, Dec, magnitude, angular diameter) at a specific JD
+  - Different from catalog stars: positions must be recomputed per chart date, not stored in a static cache
+  - Need a `SolarSystemObject` or similar model alongside the existing `StarRecord` and `NGCObject`
+- **Integration point**: where in the render pipeline do ephemeris objects enter?
+  - Natural fit: alongside NGC objects in `render_catalog.py` after catalog load
+  - The query region test (within FOV) would apply the same way as for NGC objects
+  - Labels and symbols would need a new visual treatment (planetary disk symbol, magnitude-based size)
+- **Date input**: planets require a chart date (JD or calendar date), which is related to but separate from the epoch-year feature
+  - `--date` CLI param (ISO date string, default today) is the obvious surface
+  - This is compatible with the planned `--epoch` parameter but serves a different purpose: `--epoch` moves star positions; `--date` places solar system objects
+
+Suggested first research task:
+
+1. Compare `skyfield` vs `astropy.coordinates.get_body` for Mercury–Neptune position accuracy and API simplicity.
+2. Determine if an offline-capable option exists without requiring large kernel downloads at render time.
+3. Prototype a `get_planet_positions(date, ra_center, dec_center, fov)` function that returns `[(name, ra, dec, vmag), ...]` for planets within the FOV.
+4. Decide whether to integrate into the existing CLI and catalog pipeline or treat as an optional overlay module.
 - whether dark mode should eventually use slightly different default font or line widths for print readability
 
 ## Risks To Watch

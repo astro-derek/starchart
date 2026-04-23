@@ -8,7 +8,13 @@ DATA_DIR = REPO_DIR / "data"
 GENERATED_DIR = REPO_DIR / "generated"
 CATALOG_CACHE_DIR = GENERATED_DIR / "catalogs"
 
+TYCHO2_MAIN_FILENAME = "tyc_catalog.dat"
+TYCHO2_SUPPLEMENT_FILENAMES = ("suppl_1.dat", "suppl_2.dat")
+
 RUNTIME_CATALOG_RECORD = struct.Struct("<12s8s10sddff")
+RUNTIME_CATALOG_RECORD_PM = struct.Struct("<12s8s10sddffff")
+
+CATALOG_EPOCH_J1991_25 = 1991.25
 
 TYC = 0
 HIP = 1
@@ -24,6 +30,17 @@ DES = 12
 VMAG = 13
 PROX = 14
 
+TYC2_TYC = 0
+TYC2_RA_DEG = 2
+TYC2_DEC_DEG = 3
+TYC2_PM_RA = 4
+TYC2_PM_DEC = 5
+TYC2_VMAG = 19
+TYC2_PROX = 21
+
+TYC2_SUPPL_VMAG = 13
+TYC2_SUPPL_PROX = 15
+
 
 def resolve_repo_path(path_value: str | Path) -> Path:
     path = Path(path_value)
@@ -34,7 +51,20 @@ def resolve_repo_path(path_value: str | Path) -> Path:
 
 def runtime_catalog_path(catalogue_path: str | Path) -> Path:
     catalogue = resolve_repo_path(catalogue_path)
+    if catalogue.name == TYCHO2_MAIN_FILENAME:
+        # Keep Tycho-2 main+supplements cache separate from legacy main-only cache names.
+        return CATALOG_CACHE_DIR / "tyc_catalog_with_suppl.bin"
     return CATALOG_CACHE_DIR / f"{catalogue.stem}.bin"
+
+
+def iter_source_catalog_paths(catalogue_path: str | Path):
+    catalogue = resolve_repo_path(catalogue_path)
+    yield catalogue
+    if catalogue.name == TYCHO2_MAIN_FILENAME:
+        for filename in TYCHO2_SUPPLEMENT_FILENAMES:
+            supplement_path = catalogue.parent / filename
+            if supplement_path.exists():
+                yield supplement_path
 
 
 def parse_float(value: str, default: float = 0.0) -> float:
@@ -42,6 +72,23 @@ def parse_float(value: str, default: float = 0.0) -> float:
         return float(value)
     except ValueError:
         return default
+
+
+def parse_tyc_id_parts(value: str) -> tuple[str, str, str]:
+    parts = value.strip().split()
+    if len(parts) != 3:
+        return ("", "", "")
+    return (parts[0], parts[1], parts[2])
+
+
+def parse_tyc_main_id(value: str) -> str:
+    p1, p2, p3 = parse_tyc_id_parts(value)
+    if not p1:
+        return ""
+    try:
+        return f"{int(p1):04d}-{int(p2):05d}-{int(p3):01d}"
+    except ValueError:
+        return ""
 
 
 def parse_int(value: str, default: int = 0) -> int:
@@ -53,6 +100,32 @@ def parse_int(value: str, default: int = 0) -> int:
 
 def decode_binary_text(value: bytes) -> str:
     return value.rstrip(b"\0").decode("utf-8").strip()
+
+
+def get_row_value(row: list[str], index: int, default: str = "") -> str:
+    if index < 0 or index >= len(row):
+        return default
+    return row[index]
+
+
+def is_tycho2_row(row: list[str]) -> bool:
+    if not row:
+        return False
+    return parse_tyc_main_id(row[TYC2_TYC]) != ""
+
+
+def tycho2_vmag(row: list[str]) -> float:
+    value = get_row_value(row, TYC2_VMAG)
+    if value.strip():
+        return parse_float(value, default=99.0)
+    return parse_float(get_row_value(row, TYC2_SUPPL_VMAG), default=99.0)
+
+
+def tycho2_prox(row: list[str]) -> float:
+    value = get_row_value(row, TYC2_PROX)
+    if value.strip():
+        return parse_float(value, default=999.0)
+    return parse_float(get_row_value(row, TYC2_SUPPL_PROX), default=999.0)
 
 
 def to_padded_bytes(value: str, length: int) -> bytes:
@@ -71,7 +144,16 @@ def row_to_equatorial(row: list[str]) -> tuple[float, float]:
     return (ra, dec)
 
 
+def row_to_equatorial_tycho2(row: list[str]) -> tuple[float, float]:
+    ra_degrees = parse_float(get_row_value(row, TYC2_RA_DEG))
+    dec_degrees = parse_float(get_row_value(row, TYC2_DEC_DEG))
+    return (ra_degrees / 15.0, dec_degrees)
+
+
 def encode_runtime_record(row: list[str]) -> bytes:
+    if is_tycho2_row(row):
+        return encode_runtime_record_tycho2(row)
+
     ra, dec = row_to_equatorial(row)
     mag = parse_float(row[VMAG], default=99.0)
     prox = parse_float(row[PROX], default=999.0)
@@ -86,19 +168,56 @@ def encode_runtime_record(row: list[str]) -> bytes:
     )
 
 
+def encode_runtime_record_tycho2(row: list[str]) -> bytes:
+    ra, dec = row_to_equatorial_tycho2(row)
+    mag = tycho2_vmag(row)
+    prox = tycho2_prox(row)
+    pm_ra = parse_float(get_row_value(row, TYC2_PM_RA), default=0.0)
+    pm_dec = parse_float(get_row_value(row, TYC2_PM_DEC), default=0.0)
+    return RUNTIME_CATALOG_RECORD_PM.pack(
+        to_padded_bytes(parse_tyc_main_id(get_row_value(row, TYC2_TYC)), 12),
+        b"\0" * 8,
+        b"\0" * 10,
+        ra,
+        dec,
+        mag,
+        prox,
+        pm_ra,
+        pm_dec,
+    )
+
+
 def iter_text_catalog_rows(catalogue_path: str | Path, limit: int | None = None):
-    with resolve_repo_path(catalogue_path).open(encoding="utf-8") as handle:
-        for index, line in enumerate(handle, start=1):
-            if limit is not None and index > limit:
-                break
-            yield line.rstrip("\n").split("|")
+    count = 0
+    for source_path in iter_source_catalog_paths(catalogue_path):
+        with source_path.open(encoding="utf-8") as handle:
+            for line in handle:
+                count += 1
+                if limit is not None and count > limit:
+                    return
+                yield line.rstrip("\n").split("|")
 
 
 def iter_runtime_records(binary_path: str | Path):
     binary_catalog = resolve_repo_path(binary_path)
     with binary_catalog.open("rb") as handle:
+        pm_record_size = RUNTIME_CATALOG_RECORD_PM.size
+        legacy_record_size = RUNTIME_CATALOG_RECORD.size
+        sample = handle.read(pm_record_size)
+        if not sample:
+            return
+
+        handle.seek(0)
+        file_size = binary_catalog.stat().st_size
+        if file_size % pm_record_size == 0:
+            record_struct = RUNTIME_CATALOG_RECORD_PM
+        elif file_size % legacy_record_size == 0:
+            record_struct = RUNTIME_CATALOG_RECORD
+        else:
+            raise ValueError(f"Unsupported runtime catalog record size for {binary_catalog}")
+
         while True:
-            block = handle.read(RUNTIME_CATALOG_RECORD.size)
+            block = handle.read(record_struct.size)
             if not block:
                 break
-            yield RUNTIME_CATALOG_RECORD.unpack(block)
+            yield record_struct.unpack(block)

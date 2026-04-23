@@ -6,7 +6,7 @@ from starchart.models import ChartRuntime
 from starchart.render_catalog import ngc_dec, ngc_ra
 from starchart.terminal import console, emit, progress
 
-TYCHO_ROWS = 2557500
+TYCHO_ROWS = 2558647
 NGC_ROWS = 14002
 
 

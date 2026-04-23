@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 from starchart.render_catalog import (
     CatalogFonts,
+    CATALOG_EPOCH_J1991_25,
+    apply_epoch_offset,
     get_point,
     ngc_dec,
     ngc_ra,
@@ -15,6 +17,7 @@ from starchart.render_catalog import (
 def make_args(**overrides):
     values = {
         "mag": 6.0,
+        "epoch": CATALOG_EPOCH_J1991_25,
         "labels": True,
         "show_hip": False,
         "labelLimit": 6.0,
@@ -164,3 +167,56 @@ def test_ngc_coordinate_helpers_handle_signs() -> None:
     assert ngc_ra("3", "30", "0") == 3.5
     assert ngc_dec("-", "12", "30", "0") == -12.5
     assert ngc_dec("+", "12", "30", "0") == 12.5
+
+
+def test_apply_epoch_offset_is_noop_at_catalog_epoch() -> None:
+    ra, dec = apply_epoch_offset(5.0, 20.0, 100.0, -50.0, CATALOG_EPOCH_J1991_25)
+    assert ra == 5.0
+    assert dec == 20.0
+
+
+def test_apply_epoch_offset_applies_precession_without_proper_motion() -> None:
+    ra, dec = apply_epoch_offset(10.0, 20.0, 0.0, 0.0, 2026.0)
+    assert abs(ra - 10.0) > 1.0e-6
+    assert abs(dec - 20.0) > 1.0e-6
+
+
+def test_parse_star_tycho2_uses_visual_magnitude_column() -> None:
+    row = [""] * 23
+    row[0] = "0001 00008 1"
+    row[2] = "150.0"
+    row[3] = "10.0"
+    row[4] = "0.0"
+    row[5] = "0.0"
+    row[19] = "10.0"
+    row[20] = "0.1"
+
+    star = parse_star(
+        row,
+        make_args(mag=6.0),
+        make_fonts(),
+        lambda value: value,
+        lambda *_: {"x": 10, "y": 20},
+    )
+
+    assert star is None
+
+
+def test_parse_star_tycho2_supplement_uses_vt_column() -> None:
+    row = [""] * 18
+    row[0] = "0015 01286 1"
+    row[2] = "14.75945681"
+    row[3] = "+02.66526179"
+    row[11] = "12.417"
+    row[13] = "11.063"
+    row[15] = "236"
+
+    star = parse_star(
+        row,
+        make_args(mag=6.0),
+        make_fonts(),
+        lambda value: value,
+        lambda *_: {"x": 10, "y": 20},
+    )
+
+    assert star is None

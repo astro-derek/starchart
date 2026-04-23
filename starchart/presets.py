@@ -276,7 +276,7 @@ PAGE_RENDER_DEFAULTS = {
 }
 
 PROJECTION_MAG_DEFAULTS = {
-    "A0": {"stereo": 15.0, "polar": 12.0, "gnomonic": 15.0},
+    "A0": {"stereo": 14.0, "polar": 12.0, "gnomonic": 15.0},
     "A1": {"stereo": 10.0, "polar": 10.0, "gnomonic": 15.0},
     "A2": {"stereo": 8.0, "polar": 8.0, "gnomonic": 15.0},
     "A3": {"stereo": 7.0, "polar": 7.0, "gnomonic": 15.0},

@@ -34,6 +34,7 @@ class ChartSettings:
     dec: float
     fov: float
     mag: float
+    epoch: float
     labelLimit: float
     catalogue: str
     catalog_format: str

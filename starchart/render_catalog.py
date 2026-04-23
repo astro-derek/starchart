@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import asin, atan2, cos, degrees, radians, sin
 
 from starchart.catalog import (
+    CATALOG_EPOCH_J1991_25,
     DATA_DIR,
     DE_SIGN,
     DED,
@@ -15,7 +17,17 @@ from starchart.catalog import (
     RAM,
     RAS,
     RUNTIME_CATALOG_RECORD,
+    RUNTIME_CATALOG_RECORD_PM,
     TYC,
+    TYC2_DEC_DEG,
+    TYC2_PM_DEC,
+    TYC2_PM_RA,
+    TYC2_RA_DEG,
+    TYC2_TYC,
+    parse_tyc_main_id,
+    is_tycho2_row,
+    get_row_value,
+    tycho2_vmag,
     VMAG,
     decode_binary_text,
     iter_runtime_records,
@@ -64,7 +76,11 @@ def load_stars_binary(
 
     console(f"loading stars from binary cache {binary_catalog.name}...")
     stars = []
-    total_records = binary_catalog.stat().st_size // RUNTIME_CATALOG_RECORD.size
+    file_size = binary_catalog.stat().st_size
+    if file_size % RUNTIME_CATALOG_RECORD_PM.size == 0:
+        total_records = file_size // RUNTIME_CATALOG_RECORD_PM.size
+    else:
+        total_records = file_size // RUNTIME_CATALOG_RECORD.size
 
     count = 0
     for record in iter_runtime_records(binary_catalog):
@@ -79,10 +95,16 @@ def load_stars_binary(
 
 
 def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
-    tyc, hip, name, ra, dec, mag, prox = record
+    pm_ra = 0.0
+    pm_dec = 0.0
+    if len(record) == 9:
+        tyc, hip, name, ra, dec, mag, prox, pm_ra, pm_dec = record
+    else:
+        tyc, hip, name, ra, dec, mag, prox = record
     if mag > args.mag:
         return None
 
+    ra, dec = apply_epoch_offset(ra, dec, pm_ra, pm_dec, args.epoch)
     point = get_coords(ra, dec, args.projection_context)
     canvas_width = args.width * args.factor
     canvas_height = args.height * args.factor
@@ -121,6 +143,9 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords):
 
 
 def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords):
+    if is_tycho2_row(row):
+        return parse_star_tycho2(row, args, fonts, fix_name, get_coords)
+
     mag = float(row[VMAG])
     if mag > args.mag:
         return None
@@ -158,10 +183,46 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords):
     )
 
 
+def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords):
+    mag = tycho2_vmag(row)
+    if mag > args.mag:
+        return None
+
+    ra = parse_float(get_row_value(row, TYC2_RA_DEG), default=0.0) / 15.0
+    dec = parse_float(get_row_value(row, TYC2_DEC_DEG), default=0.0)
+    pm_ra = parse_float(get_row_value(row, TYC2_PM_RA), default=0.0)
+    pm_dec = parse_float(get_row_value(row, TYC2_PM_DEC), default=0.0)
+    ra, dec = apply_epoch_offset(ra, dec, pm_ra, pm_dec, args.epoch)
+
+    point = get_coords(ra, dec, args.projection_context)
+    canvas_width = args.width * args.factor
+    canvas_height = args.height * args.factor
+    if point is None or is_out_of_bounds(point, canvas_width, canvas_height):
+        return None
+
+    label_name = ""
+    constellation = ""
+    font = fonts.star_label
+    if args.labels and args.show_hip and args.labelLimit is not None and mag <= args.labelLimit:
+        label_name = parse_tyc_main_id(get_row_value(row, TYC2_TYC))
+        font = fonts.hip_label
+
+    return RenderObject(
+        name=label_name,
+        con=constellation,
+        point=ScreenPoint(x=point["x"], y=point["y"]),
+        mag=mag,
+        font=font,
+        prox="999",
+        hip="",
+    )
+
+
 def get_point(row, args, get_coords, filter_bounds: bool = False):
     ra = float(row[RAH]) + float(row[RAM]) / 60 + float(row[RAS]) / 3600
     sign = -1 if row[DE_SIGN] == "-" else 1
     dec = sign * float(row[DED]) + (sign * float(row[DEM]) / 60) + (sign * float(row[DES]) / 3600)
+    ra, dec = apply_epoch_offset(ra, dec, 0.0, 0.0, args.epoch)
 
     point = get_coords(ra, dec, args.projection_context)
     canvas_width = args.width * args.factor
@@ -171,6 +232,70 @@ def get_point(row, args, get_coords, filter_bounds: bool = False):
     if point is None:
         return None
     return ScreenPoint(x=point["x"], y=point["y"])
+
+
+def parse_float(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def apply_epoch_offset(ra_hours, dec_degrees, pm_ra_mas_per_year, pm_dec_mas_per_year, target_epoch):
+    delta_years = target_epoch - CATALOG_EPOCH_J1991_25
+    if delta_years == 0:
+        return (ra_hours, dec_degrees)
+
+    dec_rad = radians(dec_degrees)
+    cos_dec = max(1.0e-6, cos(dec_rad))
+
+    delta_dec_degrees = (pm_dec_mas_per_year * delta_years) / 3600000.0
+    delta_ra_degrees = ((pm_ra_mas_per_year * delta_years) / cos_dec) / 3600000.0
+    delta_ra_hours = delta_ra_degrees / 15.0
+
+    corrected_ra = (ra_hours + delta_ra_hours) % 24.0
+    corrected_dec = dec_degrees + delta_dec_degrees
+    return precess_equatorial(corrected_ra, corrected_dec, CATALOG_EPOCH_J1991_25, target_epoch)
+
+
+def precess_equatorial(ra_hours, dec_degrees, from_epoch, to_epoch):
+    if from_epoch == to_epoch:
+        return (ra_hours, dec_degrees)
+
+    # IAU 1976 precession model (Meeus) in arcseconds.
+    T = (from_epoch - 2000.0) / 100.0
+    t = (to_epoch - from_epoch) / 100.0
+
+    zeta_arcsec = (
+        (2306.2181 + 1.39656 * T - 0.000139 * T * T) * t
+        + (0.30188 - 0.000344 * T) * t * t
+        + 0.017998 * t * t * t
+    )
+    z_arcsec = (
+        (2306.2181 + 1.39656 * T - 0.000139 * T * T) * t
+        + (1.09468 + 0.000066 * T) * t * t
+        + 0.018203 * t * t * t
+    )
+    theta_arcsec = (
+        (2004.3109 - 0.85330 * T - 0.000217 * T * T) * t
+        - (0.42665 + 0.000217 * T) * t * t
+        - 0.041833 * t * t * t
+    )
+
+    zeta = radians(zeta_arcsec / 3600.0)
+    z = radians(z_arcsec / 3600.0)
+    theta = radians(theta_arcsec / 3600.0)
+
+    ra = radians(ra_hours * 15.0)
+    dec = radians(dec_degrees)
+
+    a = cos(dec) * sin(ra + zeta)
+    b = cos(theta) * cos(dec) * cos(ra + zeta) - sin(theta) * sin(dec)
+    c = sin(theta) * cos(dec) * cos(ra + zeta) + cos(theta) * sin(dec)
+
+    precessed_ra = (atan2(a, b) + z) % (2.0 * 3.141592653589793)
+    precessed_dec = asin(max(-1.0, min(1.0, c)))
+    return (degrees(precessed_ra) / 15.0, degrees(precessed_dec))
 
 
 def load_ngc(args, fonts: CatalogFonts, get_coords, console):

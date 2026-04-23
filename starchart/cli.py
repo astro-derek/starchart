@@ -39,6 +39,7 @@ CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width",)
 ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width",)
 TICK_WIDTH_OPTION_NAMES = ("--tick_width",)
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
+CATALOGUE_OPTION_NAMES = ("-c", "--catalogue")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -60,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument(
         "-m", "--mag", type=float, default=9, help="lowest magnitude stars to chart"
+    )
+    parser.add_argument(
+        "--epoch",
+        type=float,
+        default=2026.0,
+        help="target epoch year for stellar proper-motion propagation",
     )
     parser.add_argument(
         "-l",
@@ -262,6 +269,8 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
         values["mag"] = resolve_mag_default(str(page_size), str(values["type"]))
     if not option_was_supplied(params, LABEL_LIMIT_OPTION_NAMES):
         values["labelLimit"] = resolve_label_limit_default(str(page_size), str(values["type"]))
+    if not option_was_supplied(params, CATALOGUE_OPTION_NAMES):
+        values["catalogue"] = "data/tyc_catalog.dat"
 
     default_overrides = {
         "factor": FACTOR_OPTION_NAMES,

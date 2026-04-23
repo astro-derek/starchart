@@ -26,6 +26,7 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.con_font == 83
     assert args.bayer_font == 38
     assert args.mag == 7.0
+    assert args.catalogue.endswith("/data/tyc_catalog.dat")
     assert args.theme == "paper"
 
 
@@ -73,6 +74,25 @@ def test_parse_chart_args_applies_projection_aware_label_limits_for_page_size() 
     assert polar.mag == 8.0
 
 
+def test_parse_chart_args_applies_reviewed_large_format_stereo_defaults() -> None:
+    a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
+    a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
+
+    assert a1.factor == 1.0
+    assert a1.scaleR == 1.0
+    assert a1.labelLimit == 7.0
+    assert a1.mag == 10.0
+    assert a1.con_font == 112
+    assert a1.bayer_font == 38
+
+    assert a0.factor == 1.0
+    assert a0.scaleR == 1.0
+    assert a0.labelLimit == 6.0
+    assert a0.mag == 14.0
+    assert a0.con_font == 133
+    assert a0.bayer_font == 50
+
+
 def test_parse_chart_args_keeps_explicit_label_limit_over_projection_page_default() -> None:
     args = parse_chart_args(["--page-size", "A2", "--type", "stereo", "--labelLimit", "3.5"])
     assert args.labelLimit == 3.5
@@ -91,3 +111,18 @@ def test_parse_chart_args_accepts_theme_selection() -> None:
 def test_parse_chart_args_accepts_log_level_selection() -> None:
     args = parse_chart_args(["--log-level", "debug"])
     assert args.log_level == "DEBUG"
+
+
+def test_parse_chart_args_accepts_epoch_override() -> None:
+    args = parse_chart_args(["--epoch", "2026.0"])
+    assert args.epoch == 2026.0
+
+
+def test_parse_chart_args_uses_2026_epoch_by_default() -> None:
+    args = parse_chart_args([])
+    assert args.epoch == 2026.0
+
+
+def test_parse_chart_args_keeps_explicit_catalogue_over_page_size_default() -> None:
+    args = parse_chart_args(["--page-size", "A0", "--catalogue", "data/tycho2_abbr_new2.dat"])
+    assert args.catalogue.endswith("/data/tycho2_abbr_new2.dat")

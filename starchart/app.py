@@ -11,7 +11,7 @@ from starchart.render_catalog import CatalogFonts, load_ngc, load_stars
 from starchart.resources import load_runtime_fonts
 from starchart.terminal import configure_logging, console, progress
 
-TYCHO_ROWS = 2557500
+TYCHO_ROWS = 2558647
 
 
 def main(params=None):

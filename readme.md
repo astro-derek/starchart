@@ -108,6 +108,14 @@ python scripts/build_runtime_catalog.py
 
 This produces a binary catalog under `generated/catalogs/` that can be used for faster render-time star loading.
 
+To build a proper-motion-aware runtime cache from the full Tycho-2 catalog:
+
+```bash
+python scripts/build_runtime_catalog.py --catalogue data/tyc_catalog.dat
+```
+
+This writes `generated/catalogs/tyc_catalog.bin`, including `pmRA`/`pmDE` values.
+
 ## Tests
 
 Run the current automated suite with:
@@ -151,6 +159,8 @@ The active renderer expects repository-local data files under `data/`, including
 - constellation boundary, figure, and naming files used by the renderer
 
 The renderer uses `data/tycho2_abbr_new2.dat` as the canonical text input for chart generation. A generated binary cache can supplement it, but does not replace the source dataset.
+
+For proper-motion-aware epoch rendering, use `data/tyc_catalog.dat` (or its binary cache) because `data/tycho2_abbr_new2.dat` does not include `pmRA`/`pmDE`.
 
 For the current end-to-end data workflow, generated artifact layout, and known provenance status, see `docs/DATA_WORKFLOW.md`.
 
@@ -204,9 +214,11 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 - If the renderer reports missing catalog files, confirm that required inputs exist under `data/`, especially `data/tycho2_abbr_new2.dat` and `data/ngc.csv`.
 - Relative catalogue paths are resolved from the repository root.
 - Relative output paths are written under `generated/`, so `--out smoke/test.png` becomes `generated/smoke/test.png`.
+- Use `--epoch <year>` to apply stellar proper motion from base epoch J1991.25. Example: `--epoch 2026.0`.
 
 ### Performance
 
 - For faster repeated renders, build the binary runtime cache with `python scripts/build_runtime_catalog.py`.
 - Use `--catalog_format binary` or `--catalog_format auto` to take advantage of the generated cache.
+- For epoch rendering with proper motion, prefer `--catalogue data/tyc_catalog.dat --catalog_format binary` after building `generated/catalogs/tyc_catalog.bin`.
 - If startup or render time matters on a local machine, use `python scripts/benchmark_storage.py` to compare text, binary, and lookup-cache behavior with the current dataset.

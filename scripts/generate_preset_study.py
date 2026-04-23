@@ -116,6 +116,24 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Print commands without executing them.",
     )
+    parser.add_argument(
+        "--epochs",
+        nargs="+",
+        type=float,
+        default=None,
+        help="Optional epoch years to render (e.g. 1991.25 2000 2026).",
+    )
+    parser.add_argument(
+        "--catalogue",
+        default=None,
+        help="Optional catalogue path override passed to starchart.",
+    )
+    parser.add_argument(
+        "--catalog-format",
+        choices=["auto", "text", "binary"],
+        default="auto",
+        help="Catalog format override when --catalogue is provided.",
+    )
     return parser.parse_args()
 
 
@@ -131,11 +149,15 @@ def output_name(
     scale_r: float,
     orientation: str,
     mag_limit: float,
+    epoch: float | None,
 ) -> str:
+    epoch_suffix = ""
+    if epoch is not None:
+        epoch_suffix = f"__epoch-{format_decimal(epoch)}"
     return (
         f"{page_size}__{orientation}__{chart_name}__theme-{theme}"
         f"__mag-{format_decimal(mag_limit)}__labels-{format_decimal(label_limit)}"
-        f"__scale-{format_decimal(scale_r)}.png"
+        f"__scale-{format_decimal(scale_r)}{epoch_suffix}.png"
     )
 
 
@@ -147,14 +169,17 @@ def build_command(
     scale_r: float,
     orientation: str,
     output_subdir: Path,
+    epoch: float | None,
+    catalogue: str | None,
+    catalog_format: str,
 ) -> list[str]:
     defaults = render_defaults_for_page_size(page_size)
     chart_type = CHART_TYPES[chart_name]
     mag_limit = resolve_mag_default(page_size, chart_type)
     output_path = output_subdir / output_name(
-        page_size, chart_name, theme, label_limit, scale_r, orientation, mag_limit
+        page_size, chart_name, theme, label_limit, scale_r, orientation, mag_limit, epoch
     )
-    return [
+    command = [
         str(PYTHON),
         "-m",
         "starchart",
@@ -190,6 +215,11 @@ def build_command(
         str(output_path),
         *CHART_PRESETS[chart_name],
     ]
+    if epoch is not None:
+        command.extend(["--epoch", str(epoch)])
+    if catalogue:
+        command.extend(["--catalogue", catalogue, "--catalog_format", catalog_format])
+    return command
 
 
 def clear_output_dir(output_subdir: Path) -> None:
@@ -236,6 +266,7 @@ def main() -> None:
         clear_output_dir(output_subdir)
 
     commands: list[list[str]] = []
+    epochs = args.epochs if args.epochs else [None]
     for page_size in args.page_sizes:
         defaults = render_defaults_for_page_size(page_size)
         base_scale_r = float(defaults["scaleR"])
@@ -247,17 +278,21 @@ def main() -> None:
                     label_limit = max(0.0, base_label_limit + label_offset)
                     for scale_offset in args.scale_offsets:
                         scale_r = max(0.25, base_scale_r + scale_offset)
-                        commands.append(
-                            build_command(
-                                page_size,
-                                theme,
-                                chart_name,
-                                label_limit,
-                                scale_r,
-                                args.orientation,
-                                output_subdir,
+                        for epoch in epochs:
+                            commands.append(
+                                build_command(
+                                    page_size,
+                                    theme,
+                                    chart_name,
+                                    label_limit,
+                                    scale_r,
+                                    args.orientation,
+                                    output_subdir,
+                                    epoch,
+                                    args.catalogue,
+                                    args.catalog_format,
+                                )
                             )
-                        )
 
     for command in commands:
         console(f"Running: {' '.join(command)}")
