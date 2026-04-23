@@ -188,6 +188,38 @@ def get_epoch_coords(ra, dec, args):
     return get_coords(ra, dec, args.projection_context)
 
 
+# ---------------------------------------------------------------------------
+# Label placement grid
+# ---------------------------------------------------------------------------
+
+class LabelGrid:
+    """Tracks occupied bounding boxes for collision-free label placement.
+
+    All coordinates are in canvas pixels.  Pre-register star circles and NGC
+    symbols so that labels automatically avoid drawn objects.
+    """
+
+    def __init__(self):
+        self._boxes: list[tuple[float, float, float, float]] = []
+
+    def reserve(self, x0: float, y0: float, x1: float, y1: float) -> None:
+        """Reserve a rectangular region (e.g. a star circle or NGC symbol)."""
+        self._boxes.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+
+    def is_free(self, x0: float, y0: float, x1: float, y1: float) -> bool:
+        """Return True if the box does NOT overlap any reserved/placed region."""
+        bx0, by0 = min(x0, x1), min(y0, y1)
+        bx1, by1 = max(x0, x1), max(y0, y1)
+        for rx0, ry0, rx1, ry1 in self._boxes:
+            if bx1 > rx0 and bx0 < rx1 and by1 > ry0 and by0 < ry1:
+                return False
+        return True
+
+    def place(self, x0: float, y0: float, x1: float, y1: float) -> None:
+        """Register a placed label so future searches avoid it."""
+        self.reserve(x0, y0, x1, y1)
+
+
 def draw_chart(data, ngc, args, runtime):
     theme = resolve_theme(args.theme)
     canvas_width = math.trunc(args.width * args.factor)
@@ -321,6 +353,28 @@ def draw_stars(chart, data, args, runtime, theme):
 
 
 def draw_labels(chart, image, ngc, data, args, runtime, theme):
+    # --- Build shared label grid -------------------------------------------
+    # Pre-register every drawn star circle and NGC symbol so labels never
+    # overlap them.  The grid is then shared across both label passes so
+    # star labels and NGC labels also avoid each other.
+    grid = LabelGrid()
+    ppm = pixels_per_arcmin(args.projection_context)
+
+    # Star circles
+    for row in data:
+        r = float(calc_rad(row.mag)) * args.scaleR
+        grid.reserve(row.point.x - r, row.point.y - r, row.point.x + r, row.point.y + r)
+
+    # NGC symbols
+    for row in ngc:
+        if row.mag <= args.ngc_max or row.name.startswith("M"):
+            hm, hn = _ngc_half_sizes(row, ppm, args.scaleR)
+            grid.reserve(
+                row.point.x - hm, row.point.y - hn,
+                row.point.x + hm, row.point.y + hn,
+            )
+
+    # --- Star labels (placed first — higher priority) ----------------------
     count = 0
     console("writing star labels...")
     for row in data:
@@ -335,8 +389,11 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                 row.hip,
                 args.rmax,
                 theme.label,
+                grid=grid,
             )
             if point:
+                metrics = get_text_size(row.font, row.name)
+                grid.place(point["x"], point["y"], point["x"] + metrics[0], point["y"] + metrics[1])
                 draw_text_with_halo(
                     chart,
                     (point["x"], point["y"]),
@@ -347,25 +404,31 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
         count += 1
         progress(runtime, count, len(data))
 
+    # --- NGC labels --------------------------------------------------------
     console("writing ngc labels...")
     count = 0
     for row in ngc:
         if row.mag <= args.ngc_max or row.name.startswith("M"):
             if row.name:
+                hm, _ = _ngc_half_sizes(row, ppm, args.scaleR)
                 point = find_free(
                     row.point,
                     row.name,
                     row.font,
                     image,
-                    NGC_HALF_WIDTH * args.scaleR,
+                    hm,
                     "",
                     args.rmax,
                     theme.label,
+                    grid=grid,
                 )
                 if point:
+                    metrics = get_text_size(row.font, row.name)
+                    lx, ly = point["x"], point["y"] + NGC_LABEL_Y_OFFSET
+                    grid.place(lx, ly, lx + metrics[0], ly + metrics[1])
                     draw_text_with_halo(
                         chart,
-                        (point["x"], point["y"] + NGC_LABEL_Y_OFFSET),
+                        (lx, ly),
                         row.name,
                         row.font,
                         theme.ngc_label,
@@ -630,15 +693,14 @@ def draw_ra_lines(chart, args, runtime, theme):
     progress(runtime, tick_total, tick_total)
 
 
-def find_free(point, text, font, image, radius, hip, rmax, label_color):
+def find_free(point, text, font, image, radius, hip, rmax, label_color, grid=None):
     del hip
-    free = False
     x_pos = point.x
     y_pos = point.y
     metrics = get_text_size(font, text)
     width, height = image.size
 
-    while not free:
+    while True:
         radius += 1
         if radius > rmax:
             return None
@@ -648,6 +710,22 @@ def find_free(point, text, font, image, radius, hip, rmax, label_color):
             if x_pos < point.x:
                 x_pos -= metrics[0]
 
+            # Bounds check — label must fit within the chart canvas
+            if (
+                x_pos < 0 or y_pos < 0
+                or x_pos + metrics[0] >= width
+                or y_pos + metrics[1] >= height
+            ):
+                continue
+
+            if grid is not None:
+                # Fast bounding-box collision check against the shared grid
+                if grid.is_free(x_pos, y_pos, x_pos + metrics[0], y_pos + metrics[1]):
+                    return {"x": x_pos, "y": y_pos}
+                continue
+
+            # Legacy pixel-scan fallback (used when no grid is provided)
+            free = False
             for test_x in range(x_pos, x_pos + metrics[0]):
                 for test_y in range(y_pos, y_pos + metrics[1]):
                     if test_x >= width or test_y >= height or test_x <= 0 or test_y <= 0:
@@ -666,9 +744,7 @@ def find_free(point, text, font, image, radius, hip, rmax, label_color):
                 if not free:
                     break
             if free:
-                break
-
-    return {"x": x_pos, "y": y_pos}
+                return {"x": x_pos, "y": y_pos}
 
 
 def draw_text_with_halo(chart, position, text, font, fill_color):
