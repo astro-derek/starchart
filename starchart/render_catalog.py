@@ -136,6 +136,7 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, d
         font = fonts.hip_label
 
     is_double = _is_known_double(hip_value, doubles_set)
+    is_variable = _is_known_variable(hip_value, getattr(args, "variables_set", None))
 
     return RenderObject(
         name=label_name,
@@ -146,6 +147,7 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, d
         prox=prox,
         hip=hip_value,
         is_catalog_double=is_double,
+        is_catalog_variable=is_variable,
     )
 
 
@@ -181,6 +183,7 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set
 
     hip_value = row[HIP]
     is_double = _is_known_double(hip_value, doubles_set)
+    is_variable = _is_known_variable(hip_value, getattr(args, "variables_set", None))
 
     return RenderObject(
         name=label_name,
@@ -191,6 +194,7 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set
         prox=row[PROX].strip(),
         hip=hip_value,
         is_catalog_double=is_double,
+        is_catalog_variable=is_variable,
     )
 
 
@@ -399,5 +403,15 @@ def _is_known_double(hip_str: str, doubles_set) -> bool:
         return False
     try:
         return int(hip_str.strip()) in doubles_set
+    except (ValueError, AttributeError):
+        return False
+
+
+def _is_known_variable(hip_str: str, variables_set) -> bool:
+    """Return True if the HIP ID appears in the variables catalog."""
+    if not variables_set or not hip_str:
+        return False
+    try:
+        return int(hip_str.strip()) in variables_set
     except (ValueError, AttributeError):
         return False

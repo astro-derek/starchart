@@ -284,6 +284,13 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         help="draw the galactic equator as a second great-circle line",
     )
+    parser.add_argument(
+        "--show-variables",
+        dest="show_variables",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="overlay an indicator on stars known to be variable (HIP V-flag)",
+    )
     return parser
 
 

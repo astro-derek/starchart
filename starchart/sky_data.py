@@ -75,3 +75,31 @@ def load_doubles_index(data_dir: Path = DATA_DIR) -> frozenset:
                 except ValueError:
                     pass
     return frozenset(hip_ids)
+
+
+def load_variables_index(data_dir: Path = DATA_DIR) -> frozenset:
+    """Return a frozenset of integer HIP IDs flagged as variable.
+
+    Reads doubles2.txt and selects rows where the leading flag column
+    contains 'V' (variability-induced movers from the Hipparcos Double
+    & Multiple Annex). The flag column occupies the first ~5 characters
+    before the HIP token.
+    """
+    doubles_path = data_dir / "doubles2.txt"
+    if not doubles_path.exists():
+        return frozenset()
+    hip_ids: set[int] = set()
+    with doubles_path.open(encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            # Flag column is everything before the HIP token; check for 'V'.
+            hip_index = line.find(parts[1])
+            flag_field = line[:hip_index]
+            if "V" in flag_field:
+                try:
+                    hip_ids.add(int(parts[1]))
+                except ValueError:
+                    pass
+    return frozenset(hip_ids)

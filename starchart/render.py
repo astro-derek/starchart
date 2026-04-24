@@ -19,7 +19,11 @@ RADIANS = math.pi / 180
 NGC_HALF_WIDTH = 10
 NGC_HALF_HEIGHT = 5
 NGC_MIN_RADIUS_PX = 4        # minimum half-size in pixels for any NGC symbol
-NGC_DOUBLE_RING_OFFSET = 3   # extra pixels for the doubles outer ring
+NGC_DOUBLE_RING_OFFSET = 3   # extra pixels for the doubles outer ring (legacy / legend only)
+DOUBLE_TWIN_OFFSET = 2       # x-offset for the secondary disk of a WDS double
+DOUBLE_TWIN_RADIUS_DELTA = 1 # secondary disk is slightly smaller than the primary
+VARIABLE_RING_OFFSET = 2     # gap between star disk and outer variable ring
+VARIABLE_RING_WIDTH = 1
 ECLIPTIC_MARKER_RADIUS = 3
 POLAR_GUIDE_DEC_OFFSET = 1
 POLAR_GUIDE_HALF_TURN_HOURS = 12
@@ -397,24 +401,37 @@ def draw_ngc(chart, ngc, args, runtime, theme):
 
 
 def draw_stars(chart, data, args, runtime, theme):
+    show_variables = getattr(args, "show_variables", False)
     count = 0
     for row in data:
         point = row.point
         radius = calc_rad(row.mag)
+        scaled_r = radius * args.scaleR
 
-        x0 = point.x - radius * args.scaleR
-        y0 = point.y - radius * args.scaleR
-        x1 = point.x + radius * args.scaleR
-        y1 = point.y + radius * args.scaleR
+        x0 = point.x - scaled_r
+        y0 = point.y - scaled_r
+        x1 = point.x + scaled_r
+        y1 = point.y + scaled_r
         chart.ellipse((x0, y0, x1, y1), fill=theme.ink, outline=theme.outline)
 
         if is_multiple_star(row.prox) and radius >= 2:
             center_y = y0 + ((y1 - y0) / 2)
             chart.line((x0 - 1, center_y, x1 + 1, center_y), fill=theme.ink)
 
-        # Catalog double-star indicator: outer open ring
+        # Catalog double-star indicator: twin disk drawn alongside the primary
+        # so the symbol clearly reads as a pair.
         if row.is_catalog_double:
-            ring_r = radius * args.scaleR + NGC_DOUBLE_RING_OFFSET
+            sec_r = max(1.0, scaled_r - DOUBLE_TWIN_RADIUS_DELTA)
+            sx = point.x + scaled_r + DOUBLE_TWIN_OFFSET + sec_r
+            chart.ellipse(
+                (sx - sec_r, point.y - sec_r, sx + sec_r, point.y + sec_r),
+                fill=theme.ink,
+                outline=theme.outline,
+            )
+
+        # Variable-star indicator: open ring around the star disk.
+        if show_variables and row.is_catalog_variable:
+            ring_r = scaled_r + VARIABLE_RING_OFFSET
             chart.ellipse(
                 (
                     point.x - ring_r,
@@ -423,6 +440,7 @@ def draw_stars(chart, data, args, runtime, theme):
                     point.y + ring_r,
                 ),
                 outline=theme.ink,
+                width=VARIABLE_RING_WIDTH,
             )
 
         count += 1
@@ -441,7 +459,11 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
     # Star circles
     for row in data:
         r = float(calc_rad(row.mag)) * args.scaleR
-        grid.reserve(row.point.x - r, row.point.y - r, row.point.x + r, row.point.y + r)
+        x_right = row.point.x + r
+        if row.is_catalog_double:
+            sec_r = max(1.0, r - DOUBLE_TWIN_RADIUS_DELTA)
+            x_right = row.point.x + r + DOUBLE_TWIN_OFFSET + 2 * sec_r
+        grid.reserve(row.point.x - r, row.point.y - r, x_right, row.point.y + r)
 
     # NGC symbols
     for row in ngc:
@@ -961,6 +983,7 @@ _LEGEND_STAR_ITEMS = [
     ("Faint star (mag 6)", "star_faint"),
     ("Multiple star", "multiple"),
     ("Double star (WDS)", "double"),
+    ("Variable star", "variable"),
 ]
 
 _LEGEND_DSO_ITEMS = [
@@ -992,9 +1015,21 @@ def _draw_legend_symbol(chart, cx, cy, kind, theme):
     elif kind == "double":
         r = LEGEND_STAR_FAINT_R + 1
         chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
-        ring_r = r + NGC_DOUBLE_RING_OFFSET
+        sec_r = max(1, r - DOUBLE_TWIN_RADIUS_DELTA)
+        sx = cx + r + DOUBLE_TWIN_OFFSET + sec_r
         chart.ellipse(
-            (cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r), outline=c
+            (sx - sec_r, cy - sec_r, sx + sec_r, cy + sec_r),
+            fill=c,
+            outline=theme.outline,
+        )
+    elif kind == "variable":
+        r = LEGEND_STAR_FAINT_R + 1
+        chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
+        ring_r = r + VARIABLE_RING_OFFSET
+        chart.ellipse(
+            (cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r),
+            outline=c,
+            width=VARIABLE_RING_WIDTH,
         )
     elif kind == "GALAXY":
         rx, ry = LEGEND_DSO_R, max(3, LEGEND_DSO_R // 2)

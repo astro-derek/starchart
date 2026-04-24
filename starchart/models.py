@@ -24,6 +24,7 @@ class RenderObject:
     ngc_minor: float = 0.0  # minor axis in arcminutes
     ngc_pa: float = 0.0     # position angle in degrees (N through E)
     is_catalog_double: bool = False
+    is_catalog_variable: bool = False
 
 
 @dataclass
@@ -83,3 +84,5 @@ class ChartSettings:
     highlight_messier: bool = False
     common_names: bool = False       # show common DSO names alongside catalog ids
     galactic_equator: bool = False   # draw the galactic equator great circle
+    variables_set: Any = None        # frozenset of HIP IDs known to be variable
+    show_variables: bool = False     # overlay variable-star indicator
