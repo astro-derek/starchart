@@ -453,34 +453,64 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
             )
 
     # --- Star labels (placed first — higher priority) ----------------------
+    # Suppress duplicate labels for nearby stars sharing the same Bayer/Flamsteed
+    # name (multi-component systems like the Trapezium where every component is
+    # catalogued as "θ¹ Ori"). Iterate brightest-first so the brightest member
+    # keeps the label and dimmer siblings within DUPLICATE_LABEL_RADIUS_PX are
+    # silently skipped.
+    DUPLICATE_LABEL_RADIUS_PX = 40.0
+    placed_label_positions: dict[str, list[tuple[float, float]]] = {}
+
+    labelable = [
+        row for row in data
+        if row.name and args.labels and row.mag <= args.labelLimit
+    ]
+    labelable.sort(key=lambda r: r.mag)
+
     count = 0
     console("writing star labels...")
-    for row in data:
-        if row.name and args.labels and row.mag <= args.labelLimit:
-            radius = float(calc_rad(row.mag)) * args.scaleR
-            point = find_free(
-                row.point,
+    for row in labelable:
+        previous = placed_label_positions.get(row.name)
+        if previous:
+            duplicate = False
+            for px, py in previous:
+                dx = row.point.x - px
+                dy = row.point.y - py
+                if dx * dx + dy * dy < DUPLICATE_LABEL_RADIUS_PX * DUPLICATE_LABEL_RADIUS_PX:
+                    duplicate = True
+                    break
+            if duplicate:
+                count += 1
+                progress(runtime, count, len(labelable))
+                continue
+
+        radius = float(calc_rad(row.mag)) * args.scaleR
+        point = find_free(
+            row.point,
+            row.name,
+            row.font,
+            image,
+            radius,
+            row.hip,
+            args.rmax,
+            theme.label,
+            grid=grid,
+        )
+        if point:
+            metrics = get_text_size(row.font, row.name)
+            grid.place(point["x"], point["y"], point["x"] + metrics[0], point["y"] + metrics[1])
+            draw_text_with_halo(
+                chart,
+                (point["x"], point["y"]),
                 row.name,
                 row.font,
-                image,
-                radius,
-                row.hip,
-                args.rmax,
-                theme.label,
-                grid=grid,
+                theme.star_label,
             )
-            if point:
-                metrics = get_text_size(row.font, row.name)
-                grid.place(point["x"], point["y"], point["x"] + metrics[0], point["y"] + metrics[1])
-                draw_text_with_halo(
-                    chart,
-                    (point["x"], point["y"]),
-                    row.name,
-                    row.font,
-                    theme.star_label,
-                )
+            placed_label_positions.setdefault(row.name, []).append(
+                (row.point.x, row.point.y)
+            )
         count += 1
-        progress(runtime, count, len(data))
+        progress(runtime, count, len(labelable))
 
     # --- NGC labels --------------------------------------------------------
     console("writing ngc labels...")
