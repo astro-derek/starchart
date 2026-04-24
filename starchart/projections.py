@@ -27,6 +27,24 @@ def calc_cmax(base_ra: float, base_dec: float, base_fov: float) -> float:
     return math.sin(chi) * math.sin(chi1) + math.cos(chi) * math.cos(chi1) * math.cos(lam - lam0)
 
 
+SUPPORTED_PROJECTIONS = (
+    "stereo",
+    "polar",
+    "gnomonic",
+    "orthographic",
+    "aitoff",
+    "mollweide",
+    "azeq",
+    "mercator",
+)
+
+# Full-sky projections render the whole celestial sphere; the chart typically
+# uses a 2:1 aspect ratio and the centre RA is the projection's reference
+# meridian.
+FULL_SKY_PROJECTIONS = frozenset({"aitoff", "mollweide", "mercator"})
+SQUARE_PROJECTIONS = frozenset({"polar", "gnomonic", "orthographic", "azeq"})
+
+
 def build_projection_context(args) -> ProjectionContext:
     cmax = None
     if args.type == "gnomonic":
@@ -45,12 +63,23 @@ def build_projection_context(args) -> ProjectionContext:
 
 def get_coords(ra: float, dec: float, context: ProjectionContext):
     point = None
-    if context.projection_type == "stereo":
+    ptype = context.projection_type
+    if ptype == "stereo":
         point = stereo(ra, dec, context.ra, context.dec)
-    elif context.projection_type == "gnomonic":
+    elif ptype == "gnomonic":
         point = gnomonic(ra, dec, context.ra, context.dec, cmax=context.cmax)
-    elif context.projection_type == "polar":
+    elif ptype == "polar":
         point = polar(ra, dec, context.ra, context.dec)
+    elif ptype == "orthographic":
+        point = orthographic(ra, dec, context.ra, context.dec)
+    elif ptype == "aitoff":
+        point = aitoff(ra, dec, context.ra)
+    elif ptype == "mollweide":
+        point = mollweide(ra, dec, context.ra)
+    elif ptype == "azeq":
+        point = azimuthal_equidistant(ra, dec, context.ra, context.dec)
+    elif ptype == "mercator":
+        point = mercator(ra, dec, context.ra)
 
     if point is None:
         return None
@@ -113,14 +142,128 @@ def gnomonic(ra: float, dec: float, base_ra: float, base_dec: float, cmax: float
     }
 
 
+def orthographic(ra: float, dec: float, base_ra: float, base_dec: float):
+    """Orthographic projection — sphere viewed from infinity. One hemisphere."""
+    delta_ra = (ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE
+    dec_r = dec * RADIANS_PER_DEGREE
+    base_dec_r = base_dec * RADIANS_PER_DEGREE
+    # cos(c): cosine of angular distance from centre
+    cos_c = (
+        math.sin(base_dec_r) * math.sin(dec_r)
+        + math.cos(base_dec_r) * math.cos(dec_r) * math.cos(delta_ra)
+    )
+    if cos_c < 0:
+        return None  # back hemisphere
+    x = math.cos(dec_r) * math.sin(delta_ra)
+    y = (
+        math.cos(base_dec_r) * math.sin(dec_r)
+        - math.sin(base_dec_r) * math.cos(dec_r) * math.cos(delta_ra)
+    )
+    return {"x": -x, "y": -y}
+
+
+def azimuthal_equidistant(ra: float, dec: float, base_ra: float, base_dec: float):
+    """Azimuthal-equidistant — preserves distances from the chart centre."""
+    delta_ra = (ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE
+    dec_r = dec * RADIANS_PER_DEGREE
+    base_dec_r = base_dec * RADIANS_PER_DEGREE
+    cos_c = (
+        math.sin(base_dec_r) * math.sin(dec_r)
+        + math.cos(base_dec_r) * math.cos(dec_r) * math.cos(delta_ra)
+    )
+    # Clamp to valid range for acos
+    if cos_c > 1.0:
+        cos_c = 1.0
+    elif cos_c < -1.0:
+        cos_c = -1.0
+    c = math.acos(cos_c)
+    if c <= 0:
+        return {"x": 0.0, "y": 0.0}
+    k = c / math.sin(c) if math.sin(c) != 0 else 1.0
+    x = k * math.cos(dec_r) * math.sin(delta_ra)
+    y = k * (
+        math.cos(base_dec_r) * math.sin(dec_r)
+        - math.sin(base_dec_r) * math.cos(dec_r) * math.cos(delta_ra)
+    )
+    return {"x": -x, "y": -y}
+
+
+def _wrap_longitude(delta_radians: float) -> float:
+    """Wrap a longitude difference into [-pi, pi]."""
+    while delta_radians > math.pi:
+        delta_radians -= 2.0 * math.pi
+    while delta_radians < -math.pi:
+        delta_radians += 2.0 * math.pi
+    return delta_radians
+
+
+def aitoff(ra: float, dec: float, base_ra: float):
+    """Hammer–Aitoff equal-area full-sky projection."""
+    delta_ra = _wrap_longitude((ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE)
+    dec_r = dec * RADIANS_PER_DEGREE
+    alpha = delta_ra / 2.0
+    denom = math.sqrt(1.0 + math.cos(dec_r) * math.cos(alpha))
+    if denom == 0:
+        return None
+    x = 2.0 * math.cos(dec_r) * math.sin(alpha) / denom
+    y = math.sin(dec_r) / denom
+    # Normalized so x ∈ [-√2, √2] (via dividing by √2) and y ∈ [-1/√2, 1/√2].
+    # We'll just keep the raw ranges and let the transform normalise.
+    return {"x": -x, "y": -y}
+
+
+def mollweide(ra: float, dec: float, base_ra: float):
+    """Mollweide equal-area full-sky projection (meridians are ellipses)."""
+    delta_ra = _wrap_longitude((ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE)
+    dec_r = dec * RADIANS_PER_DEGREE
+    # Solve 2θ + sin(2θ) = π sin(dec) via Newton iteration.
+    if abs(abs(dec_r) - math.pi / 2) < 1e-9:
+        theta = dec_r
+    else:
+        theta = dec_r
+        target = math.pi * math.sin(dec_r)
+        for _ in range(12):
+            f = 2.0 * theta + math.sin(2.0 * theta) - target
+            fp = 2.0 + 2.0 * math.cos(2.0 * theta)
+            if abs(fp) < 1e-12:
+                break
+            theta -= f / fp
+    # Raw Mollweide: x ∈ [-2, 2], y ∈ [-1, 1] when scaled by sqrt(2)/pi etc.
+    x = (2.0 / math.pi) * delta_ra * math.cos(theta)
+    y = math.sin(theta)
+    return {"x": -x, "y": -y}
+
+
+def mercator(ra: float, dec: float, base_ra: float, dec_clip_deg: float = 75.0):
+    """Equatorial Mercator — conformal cylindrical. Clipped near the poles."""
+    if abs(dec) > dec_clip_deg:
+        return None
+    delta_ra = _wrap_longitude((ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE)
+    dec_r = dec * RADIANS_PER_DEGREE
+    x = delta_ra
+    y = -math.log(math.tan(math.pi / 4.0 + dec_r / 2.0))
+    return {"x": -x, "y": y}
+
+
 def transform(point: dict[str, float], context: ProjectionContext) -> dict[str, float]:
     transformed = dict(point)
-    if context.projection_type == "stereo":
+    ptype = context.projection_type
+    if ptype == "stereo":
         transform_stereo(transformed, context)
-    elif context.projection_type == "polar":
+    elif ptype == "polar":
         transform_polar(transformed, context)
-    elif context.projection_type == "gnomonic":
+    elif ptype == "gnomonic":
         transform_gnomonic(transformed, context)
+    elif ptype == "orthographic":
+        transform_orthographic(transformed, context)
+    elif ptype == "azeq":
+        transform_azeq(transformed, context)
+    elif ptype == "aitoff":
+        transform_aitoff(transformed, context)
+    elif ptype == "mollweide":
+        transform_mollweide(transformed, context)
+    elif ptype == "mercator":
+        transform_mercator(transformed, context)
     return transformed
 
 
@@ -146,6 +289,43 @@ def transform_gnomonic(point: dict[str, float], context: ProjectionContext) -> N
     scale = (context.width * context.factor / 2) / math.tan((context.fov * RADIANS_PER_DEGREE) / 2)
     point["x"] = (point["x"] * scale) + (context.width * context.factor / 2)
     point["y"] = (point["y"] * scale) + (context.height * context.factor / 2)
+
+
+def transform_orthographic(point: dict[str, float], context: ProjectionContext) -> None:
+    """Orthographic: unit disk with radius 1 fills min(width, height)/2 * factor."""
+    half = min(context.width, context.height) * context.factor / 2
+    point["x"] = point["x"] * half + (context.width * context.factor / 2)
+    point["y"] = point["y"] * half + (context.height * context.factor / 2)
+
+
+def transform_azeq(point: dict[str, float], context: ProjectionContext) -> None:
+    """Azimuthal-equidistant: full sky radius is π; scale so π fits half canvas."""
+    half = min(context.width, context.height) * context.factor / 2
+    scale = half / math.pi
+    point["x"] = point["x"] * scale + (context.width * context.factor / 2)
+    point["y"] = point["y"] * scale + (context.height * context.factor / 2)
+
+
+def transform_aitoff(point: dict[str, float], context: ProjectionContext) -> None:
+    """Aitoff: raw x ∈ [-2√2, 2√2], y ∈ [-√2, √2]. Fit to 2:1 canvas."""
+    # Scale so the horizontal extent 4√2 fills width*factor.
+    scale = (context.width * context.factor) / (4.0 * math.sqrt(2.0))
+    point["x"] = point["x"] * scale + (context.width * context.factor / 2)
+    point["y"] = point["y"] * scale + (context.height * context.factor / 2)
+
+
+def transform_mollweide(point: dict[str, float], context: ProjectionContext) -> None:
+    """Mollweide: raw x ∈ [-2, 2], y ∈ [-1, 1]. Fit to 2:1 canvas."""
+    scale = (context.width * context.factor) / 4.0
+    point["x"] = point["x"] * scale + (context.width * context.factor / 2)
+    point["y"] = point["y"] * scale + (context.height * context.factor / 2)
+
+
+def transform_mercator(point: dict[str, float], context: ProjectionContext) -> None:
+    """Mercator: raw x ∈ [-π, π], y depends on dec clip. Fit x to canvas width."""
+    scale_x = (context.width * context.factor) / (2.0 * math.pi)
+    point["x"] = point["x"] * scale_x + (context.width * context.factor / 2)
+    point["y"] = point["y"] * scale_x + (context.height * context.factor / 2)
 
 
 def pixels_per_arcmin(context: ProjectionContext) -> float:

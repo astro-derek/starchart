@@ -591,6 +591,17 @@ def draw_declination_lines(chart, args, runtime, theme):
         end_dec = math.trunc(args.dec + 20)
         start_ra = args.ra - 1
         end_ra = args.ra + 1
+    elif args.type in {"aitoff", "mollweide", "mercator"}:
+        # Full-sky projections: entire celestial sphere.
+        start_dec = -80 if args.type != "mercator" else -70
+        end_dec = 81 if args.type != "mercator" else 71
+        start_ra = 0
+        end_ra = 24
+    elif args.type in {"orthographic", "azeq"}:
+        start_dec = -90
+        end_dec = 91
+        start_ra = 0
+        end_ra = 24
     else:
         if args.dec == 90:
             start_dec = 50
@@ -663,6 +674,16 @@ def draw_ra_lines(chart, args, runtime, theme):
         start_dec = math.floor(args.dec - 20)
         end_dec = math.ceil(args.dec + 20)
         label_step = 1
+    elif args.type in {"aitoff", "mollweide", "mercator"}:
+        start_ra = 0
+        end_ra = 24
+        start_dec = -80 if args.type != "mercator" else -70
+        end_dec = 81 if args.type != "mercator" else 71
+    elif args.type in {"orthographic", "azeq"}:
+        start_ra = 0
+        end_ra = 24
+        start_dec = -90
+        end_dec = 91
     elif args.type == "polar":
         if args.dec == 90:
             start_dec = 50

@@ -47,7 +47,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-t",
         "--type",
-        choices=["stereo", "polar", "gnomonic"],
+        choices=[
+            "stereo",
+            "polar",
+            "gnomonic",
+            "orthographic",
+            "aitoff",
+            "mollweide",
+            "azeq",
+            "mercator",
+        ],
         default="stereo",
         help="type of projection to use for the chart",
     )
@@ -319,6 +328,9 @@ def apply_font_point_sizes(values: dict[str, object], params: list[str]) -> None
 def prepare_render_args(args):
     args.width = args.width * args.dpi
     args.height = args.height * args.dpi
-    if args.type in {"polar", "gnomonic"}:
+    if args.type in {"polar", "gnomonic", "orthographic", "azeq"}:
         args.height = args.width
+    elif args.type in {"aitoff", "mollweide", "mercator"}:
+        # Full-sky projections read best at a 2:1 aspect ratio.
+        args.height = args.width / 2
     return args
