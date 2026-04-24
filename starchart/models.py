@@ -77,3 +77,7 @@ class ChartSettings:
     projection_context: Any = None
     doubles_set: Any = None  # frozenset of HIP IDs known to be doubles
     legend: bool = True
+    scale_bar: bool = True
+    fov_circle: float = 0.0          # diameter in degrees; 0 disables
+    ngc_types: str = ""              # comma-separated filter (e.g. "galaxy,open_cluster"); "" = all
+    highlight_messier: bool = False

@@ -241,6 +241,35 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         help="draw symbol legend in the corner of the chart (use --no-legend to disable)",
     )
+    parser.add_argument(
+        "--scale-bar",
+        dest="scale_bar",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw an angular-scale bar in the bottom-right corner",
+    )
+    parser.add_argument(
+        "--fov-circle",
+        dest="fov_circle",
+        type=float,
+        default=0.0,
+        help="draw a field-of-view circle of the given diameter in degrees at chart centre "
+             "(0 disables)",
+    )
+    parser.add_argument(
+        "--ngc-types",
+        dest="ngc_types",
+        default="",
+        help="comma-separated NGC type filter: galaxy, open_cluster, globular, "
+             "planetary_nebula, nebula, star_group (default: all types)",
+    )
+    parser.add_argument(
+        "--highlight-messier",
+        dest="highlight_messier",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="highlight Messier objects with a faint tinted fill",
+    )
     return parser
 
 

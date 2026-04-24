@@ -311,6 +311,12 @@ def draw_chart(data, ngc, args, runtime):
     if args.labels:
         draw_labels(chart, image, ngc, data, args, runtime, theme)
 
+    if getattr(args, "fov_circle", 0.0) and args.fov_circle > 0:
+        draw_fov_circle(chart, args, theme)
+
+    if getattr(args, "scale_bar", True):
+        draw_scale_bar(chart, image, args, runtime, theme)
+
     if getattr(args, "legend", True):
         console("drawing legend...")
         draw_legend(chart, image, args, runtime, theme)
@@ -319,17 +325,66 @@ def draw_chart(data, ngc, args, runtime):
     return image
 
 
+def _parse_ngc_type_filter(raw: str) -> set[str]:
+    """Parse a comma-separated --ngc-types string into a set of class tokens.
+
+    Returns an empty set when no filter is specified (meaning: allow all).
+    Aliases are normalised to the tokens produced by _classify_ngc_type.
+    """
+    if not raw:
+        return set()
+    aliases = {
+        "galaxy": "GALAXY", "galaxies": "GALAXY", "gx": "GALAXY",
+        "open_cluster": "OPEN_CLUSTER", "oc": "OPEN_CLUSTER", "ocl": "OPEN_CLUSTER",
+        "globular": "GLOBULAR", "gc": "GLOBULAR", "gcl": "GLOBULAR",
+        "planetary_nebula": "PLANETARY_NEBULA", "pn": "PLANETARY_NEBULA",
+        "nebula": "NEBULA", "bn": "NEBULA", "en": "NEBULA", "rn": "NEBULA",
+        "star_group": "STAR_GROUP", "asterism": "STAR_GROUP",
+    }
+    allowed: set[str] = set()
+    for tok in raw.split(","):
+        key = tok.strip().lower().replace("-", "_").replace(" ", "_")
+        if not key:
+            continue
+        allowed.add(aliases.get(key, key.upper()))
+    return allowed
+
+
+def _messier_highlight_color(ink_color):
+    """Derive a faint tint from the theme ink color for Messier highlight fill."""
+    r, g, b = ink_color[0], ink_color[1], ink_color[2]
+    # Pull the tint toward warm yellow and keep alpha low.
+    tint_r = min(255, int(r * 0.25 + 255 * 0.35))
+    tint_g = min(255, int(g * 0.25 + 210 * 0.35))
+    tint_b = min(255, int(b * 0.25 + 100 * 0.35))
+    return (tint_r, tint_g, tint_b, 55)
+
+
 def draw_ngc(chart, ngc, args, runtime, theme):
     ppm = pixels_per_arcmin(args.projection_context)
+    type_filter = _parse_ngc_type_filter(getattr(args, "ngc_types", "") or "")
+    highlight = getattr(args, "highlight_messier", False)
+    highlight_color = _messier_highlight_color(theme.ink) if highlight else None
     count = 0
     drawn = 0
     for row in ngc:
         if row.mag <= args.ngc_max or row.name.startswith("M"):
+            ngc_class = _classify_ngc_type(row.ngc_type)
+            if type_filter and ngc_class not in type_filter:
+                count += 1
+                progress(runtime, count, len(ngc))
+                continue
             drawn += 1
             cx = row.point.x
             cy = row.point.y
             half_major, half_minor = _ngc_half_sizes(row, ppm, args.scaleR)
-            ngc_class = _classify_ngc_type(row.ngc_type)
+            if highlight and row.name.startswith("M"):
+                # Soft tinted fill behind the symbol
+                fill_r = max(half_major, half_minor) + 2
+                chart.ellipse(
+                    (cx - fill_r, cy - fill_r, cx + fill_r, cy + fill_r),
+                    fill=highlight_color,
+                )
             _draw_ngc_symbol(chart, row, cx, cy, half_major, half_minor, theme.ink, ngc_class)
         count += 1
         progress(runtime, count, len(ngc))
@@ -920,6 +975,116 @@ def draw_legend(chart, image, args, runtime, theme):
 
     draw_section("STARS", _LEGEND_STAR_ITEMS)
     draw_section("DEEP-SKY OBJECTS", _LEGEND_DSO_ITEMS)
+
+
+# ---------------------------------------------------------------------------
+# Angular scale bar
+# ---------------------------------------------------------------------------
+
+SCALE_BAR_MARGIN = 20
+SCALE_BAR_PADDING = 8
+SCALE_BAR_HEIGHT = 6
+SCALE_BAR_MIN_PX = 60     # aim for a bar at least this many pixels wide
+SCALE_BAR_MAX_PX = 260    # but no wider than this
+
+
+def _choose_scale_bar_degrees(px_per_deg: float) -> tuple[float, str]:
+    """Pick a nice round angular length for the scale bar.
+
+    Returns (degrees, label). Candidate lengths span a wide dynamic range so
+    the bar stays between SCALE_BAR_MIN_PX and SCALE_BAR_MAX_PX across all
+    projections and page sizes.
+    """
+    if px_per_deg <= 0:
+        return 1.0, "1°"
+    candidates_deg = [
+        (1 / 120, "30\""), (1 / 60, "1'"), (2 / 60, "2'"), (5 / 60, "5'"),
+        (10 / 60, "10'"), (15 / 60, "15'"), (30 / 60, "30'"),
+        (1.0, "1°"), (2.0, "2°"), (5.0, "5°"), (10.0, "10°"),
+        (15.0, "15°"), (30.0, "30°"), (45.0, "45°"), (60.0, "60°"),
+    ]
+    # Pick the largest candidate whose pixel length fits inside SCALE_BAR_MAX_PX,
+    # preferring ones that are also >= SCALE_BAR_MIN_PX.
+    best = candidates_deg[0]
+    for deg, label in candidates_deg:
+        px = deg * px_per_deg
+        if px > SCALE_BAR_MAX_PX:
+            break
+        if px >= SCALE_BAR_MIN_PX:
+            best = (deg, label)
+    return best
+
+
+def draw_scale_bar(chart, image, args, runtime, theme):
+    """Draw an angular-scale bar in the bottom-right corner."""
+    ppm = pixels_per_arcmin(args.projection_context)
+    px_per_deg = ppm * 60.0
+    if px_per_deg <= 0:
+        return
+
+    deg, label = _choose_scale_bar_degrees(px_per_deg)
+    bar_px = deg * px_per_deg
+    font = runtime.fonts.arial_small
+    text_w, text_h = get_text_size(font, label)
+
+    box_w = max(bar_px, text_w) + SCALE_BAR_PADDING * 2
+    box_h = SCALE_BAR_HEIGHT + text_h + SCALE_BAR_PADDING * 2 + 4
+    canvas_w, canvas_h = image.size
+    bx = canvas_w - SCALE_BAR_MARGIN - box_w
+    by = canvas_h - SCALE_BAR_MARGIN - box_h
+
+    chart.rectangle(
+        (bx, by, bx + box_w, by + box_h),
+        fill=theme.background,
+        outline=theme.frame,
+    )
+
+    # Bar baseline centred horizontally inside the box
+    bar_left = bx + (box_w - bar_px) / 2
+    bar_right = bar_left + bar_px
+    bar_y = by + SCALE_BAR_PADDING + text_h + 4 + SCALE_BAR_HEIGHT // 2
+
+    # Tick marks at each end
+    tick_half = SCALE_BAR_HEIGHT // 2 + 2
+    chart.line([(bar_left, bar_y), (bar_right, bar_y)], fill=theme.ink, width=2)
+    chart.line([(bar_left, bar_y - tick_half), (bar_left, bar_y + tick_half)],
+               fill=theme.ink, width=2)
+    chart.line([(bar_right, bar_y - tick_half), (bar_right, bar_y + tick_half)],
+               fill=theme.ink, width=2)
+
+    chart.text(
+        (bx + (box_w - text_w) / 2, by + SCALE_BAR_PADDING),
+        label, font=font, fill=theme.label,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Field-of-view overlay
+# ---------------------------------------------------------------------------
+
+def draw_fov_circle(chart, args, theme):
+    """Draw a FOV circle of --fov-circle degrees diameter at chart centre."""
+    diameter_deg = float(getattr(args, "fov_circle", 0.0) or 0.0)
+    if diameter_deg <= 0:
+        return
+    ppm = pixels_per_arcmin(args.projection_context)
+    radius_px = diameter_deg * 60.0 * ppm / 2.0
+    if radius_px <= 0:
+        return
+
+    centre = get_coords(args.ra, args.dec, args.projection_context)
+    if centre is None:
+        return
+    cx, cy = centre["x"], centre["y"]
+    chart.ellipse(
+        (cx - radius_px, cy - radius_px, cx + radius_px, cy + radius_px),
+        outline=theme.coordinates,
+        width=2,
+    )
+    # Small crosshair at centre
+    ch = 5
+    chart.line([(cx - ch, cy), (cx + ch, cy)], fill=theme.coordinates)
+    chart.line([(cx, cy - ch), (cx, cy + ch)], fill=theme.coordinates)
 
 
 def draw_text_with_halo(chart, position, text, font, fill_color):
