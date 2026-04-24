@@ -291,6 +291,13 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         help="overlay an indicator on stars known to be variable (HIP V-flag)",
     )
+    parser.add_argument(
+        "--star-colors",
+        dest="star_colors",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="tint stars by B-V color index (off by default; renders plain ink)",
+    )
     return parser
 
 

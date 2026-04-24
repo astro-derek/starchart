@@ -18,6 +18,7 @@ from starchart.catalog import (
     RAS,
     RUNTIME_CATALOG_RECORD,
     RUNTIME_CATALOG_RECORD_PM,
+    RUNTIME_CATALOG_RECORD_PM_BV,
     TYC,
     TYC2_DEC_DEG,
     TYC2_PM_DEC,
@@ -32,6 +33,7 @@ from starchart.catalog import (
     iter_text_catalog_rows,
     parse_tyc_main_id,
     runtime_catalog_path,
+    tycho2_bv,
     tycho2_vmag,
 )
 from starchart.models import RenderObject, ScreenPoint
@@ -81,7 +83,9 @@ def load_stars_binary(
         doubles_set = frozenset()
     stars = []
     file_size = binary_catalog.stat().st_size
-    if file_size % RUNTIME_CATALOG_RECORD_PM.size == 0:
+    if file_size % RUNTIME_CATALOG_RECORD_PM_BV.size == 0:
+        total_records = file_size // RUNTIME_CATALOG_RECORD_PM_BV.size
+    elif file_size % RUNTIME_CATALOG_RECORD_PM.size == 0:
         total_records = file_size // RUNTIME_CATALOG_RECORD_PM.size
     else:
         total_records = file_size // RUNTIME_CATALOG_RECORD.size
@@ -101,7 +105,10 @@ def load_stars_binary(
 def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set=None):
     pm_ra = 0.0
     pm_dec = 0.0
-    if len(record) == 9:
+    bv = float("nan")
+    if len(record) == 10:
+        tyc, hip, name, ra, dec, mag, prox, pm_ra, pm_dec, bv = record
+    elif len(record) == 9:
         tyc, hip, name, ra, dec, mag, prox, pm_ra, pm_dec = record
     else:
         tyc, hip, name, ra, dec, mag, prox = record
@@ -148,6 +155,7 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, d
         hip=hip_value,
         is_catalog_double=is_double,
         is_catalog_variable=is_variable,
+        bv=bv,
     )
 
 
@@ -230,6 +238,7 @@ def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords, doub
         font=font,
         prox="999",
         hip="",
+        bv=tycho2_bv(row),
     )
 
 

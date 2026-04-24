@@ -25,6 +25,7 @@ class RenderObject:
     ngc_pa: float = 0.0     # position angle in degrees (N through E)
     is_catalog_double: bool = False
     is_catalog_variable: bool = False
+    bv: float = float("nan")  # Johnson B-V color index; NaN when unknown
 
 
 @dataclass
@@ -86,3 +87,4 @@ class ChartSettings:
     galactic_equator: bool = False   # draw the galactic equator great circle
     variables_set: Any = None        # frozenset of HIP IDs known to be variable
     show_variables: bool = False     # overlay variable-star indicator
+    star_colors: bool = False        # tint stars by B-V color index

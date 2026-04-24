@@ -13,6 +13,8 @@ TYCHO2_SUPPLEMENT_FILENAMES = ("suppl_1.dat", "suppl_2.dat")
 
 RUNTIME_CATALOG_RECORD = struct.Struct("<12s8s10sddff")
 RUNTIME_CATALOG_RECORD_PM = struct.Struct("<12s8s10sddffff")
+# PM record extended with a trailing B-V color index (NaN when unknown).
+RUNTIME_CATALOG_RECORD_PM_BV = struct.Struct("<12s8s10sddfffff")
 
 CATALOG_EPOCH_J1991_25 = 1991.25
 
@@ -35,6 +37,7 @@ TYC2_RA_DEG = 2
 TYC2_DEC_DEG = 3
 TYC2_PM_RA = 4
 TYC2_PM_DEC = 5
+TYC2_BTMAG = 17
 TYC2_VMAG = 19
 TYC2_PROX = 21
 
@@ -128,6 +131,19 @@ def tycho2_prox(row: list[str]) -> float:
     return parse_float(get_row_value(row, TYC2_SUPPL_PROX), default=999.0)
 
 
+def tycho2_bv(row: list[str]) -> float:
+    """Approximate Johnson B-V from Tycho-2 BT and VT magnitudes.
+
+    Uses the standard linearisation B-V ≈ 0.85 × (BT − VT). Returns NaN when
+    either photometric band is missing (e.g. supplement rows).
+    """
+    bt = parse_float(get_row_value(row, TYC2_BTMAG), default=99.9)
+    vt = parse_float(get_row_value(row, TYC2_VMAG), default=99.9)
+    if bt >= 99.0 or vt >= 99.0:
+        return float("nan")
+    return 0.850 * (bt - vt)
+
+
 def to_padded_bytes(value: str, length: int) -> bytes:
     encoded = value.strip().encode("utf-8")
     if len(encoded) > length:
@@ -174,7 +190,8 @@ def encode_runtime_record_tycho2(row: list[str]) -> bytes:
     prox = tycho2_prox(row)
     pm_ra = parse_float(get_row_value(row, TYC2_PM_RA), default=0.0)
     pm_dec = parse_float(get_row_value(row, TYC2_PM_DEC), default=0.0)
-    return RUNTIME_CATALOG_RECORD_PM.pack(
+    bv = tycho2_bv(row)
+    return RUNTIME_CATALOG_RECORD_PM_BV.pack(
         to_padded_bytes(parse_tyc_main_id(get_row_value(row, TYC2_TYC)), 12),
         b"\0" * 8,
         b"\0" * 10,
@@ -184,6 +201,7 @@ def encode_runtime_record_tycho2(row: list[str]) -> bytes:
         prox,
         pm_ra,
         pm_dec,
+        bv,
     )
 
 
@@ -201,15 +219,18 @@ def iter_text_catalog_rows(catalogue_path: str | Path, limit: int | None = None)
 def iter_runtime_records(binary_path: str | Path):
     binary_catalog = resolve_repo_path(binary_path)
     with binary_catalog.open("rb") as handle:
+        pm_bv_size = RUNTIME_CATALOG_RECORD_PM_BV.size
         pm_record_size = RUNTIME_CATALOG_RECORD_PM.size
         legacy_record_size = RUNTIME_CATALOG_RECORD.size
-        sample = handle.read(pm_record_size)
+        sample = handle.read(pm_bv_size)
         if not sample:
             return
 
         handle.seek(0)
         file_size = binary_catalog.stat().st_size
-        if file_size % pm_record_size == 0:
+        if file_size % pm_bv_size == 0:
+            record_struct = RUNTIME_CATALOG_RECORD_PM_BV
+        elif file_size % pm_record_size == 0:
             record_struct = RUNTIME_CATALOG_RECORD_PM
         elif file_size % legacy_record_size == 0:
             record_struct = RUNTIME_CATALOG_RECORD

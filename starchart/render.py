@@ -24,6 +24,43 @@ DOUBLE_TWIN_OFFSET = 2       # x-offset for the secondary disk of a WDS double
 DOUBLE_TWIN_RADIUS_DELTA = 1 # secondary disk is slightly smaller than the primary
 VARIABLE_RING_OFFSET = 2     # gap between star disk and outer variable ring
 VARIABLE_RING_WIDTH = 1
+
+# Anchor table mapping Johnson B-V color index to an approximate sRGB tint.
+# Values follow the conventional "stellar color" lookup used by many sky atlases:
+# blue O/B stars at the cool end of the index, ramping through white A/F to
+# yellow G, orange K, and red M. Linear interpolation between anchors is fine
+# for visual rendering. Outside the table the endpoints are clamped.
+_BV_COLOR_ANCHORS: tuple[tuple[float, tuple[int, int, int]], ...] = (
+    (-0.40, (155, 176, 255)),
+    (-0.20, (190, 209, 255)),
+    ( 0.00, (242, 247, 255)),
+    ( 0.30, (255, 230, 195)),
+    ( 0.60, (255, 215, 160)),
+    ( 1.00, (255, 190, 130)),
+    ( 1.50, (255, 160,  90)),
+    ( 2.00, (255, 130,  65)),
+)
+
+
+def bv_to_rgb(bv: float) -> tuple[int, int, int]:
+    """Map a Johnson B-V color index to an sRGB triple via piecewise linear
+    interpolation over the canonical stellar color anchors."""
+    if bv <= _BV_COLOR_ANCHORS[0][0]:
+        return _BV_COLOR_ANCHORS[0][1]
+    if bv >= _BV_COLOR_ANCHORS[-1][0]:
+        return _BV_COLOR_ANCHORS[-1][1]
+    for i in range(len(_BV_COLOR_ANCHORS) - 1):
+        bv0, c0 = _BV_COLOR_ANCHORS[i]
+        bv1, c1 = _BV_COLOR_ANCHORS[i + 1]
+        if bv0 <= bv <= bv1:
+            t = (bv - bv0) / (bv1 - bv0)
+            return (
+                int(round(c0[0] + t * (c1[0] - c0[0]))),
+                int(round(c0[1] + t * (c1[1] - c0[1]))),
+                int(round(c0[2] + t * (c1[2] - c0[2]))),
+            )
+    return _BV_COLOR_ANCHORS[-1][1]
+
 ECLIPTIC_MARKER_RADIUS = 3
 POLAR_GUIDE_DEC_OFFSET = 1
 POLAR_GUIDE_HALF_TURN_HOURS = 12
@@ -402,6 +439,7 @@ def draw_ngc(chart, ngc, args, runtime, theme):
 
 def draw_stars(chart, data, args, runtime, theme):
     show_variables = getattr(args, "show_variables", False)
+    star_colors = getattr(args, "star_colors", False)
     count = 0
     for row in data:
         point = row.point
@@ -412,7 +450,10 @@ def draw_stars(chart, data, args, runtime, theme):
         y0 = point.y - scaled_r
         x1 = point.x + scaled_r
         y1 = point.y + scaled_r
-        chart.ellipse((x0, y0, x1, y1), fill=theme.ink, outline=theme.outline)
+        fill = theme.ink
+        if star_colors and not math.isnan(row.bv):
+            fill = bv_to_rgb(row.bv)
+        chart.ellipse((x0, y0, x1, y1), fill=fill, outline=theme.outline)
 
         if is_multiple_star(row.prox) and radius >= 2:
             center_y = y0 + ((y1 - y0) / 2)
@@ -425,7 +466,7 @@ def draw_stars(chart, data, args, runtime, theme):
             sx = point.x + scaled_r + DOUBLE_TWIN_OFFSET + sec_r
             chart.ellipse(
                 (sx - sec_r, point.y - sec_r, sx + sec_r, point.y + sec_r),
-                fill=theme.ink,
+                fill=fill,
                 outline=theme.outline,
             )
 
