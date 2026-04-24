@@ -81,3 +81,5 @@ class ChartSettings:
     fov_circle: float = 0.0          # diameter in degrees; 0 disables
     ngc_types: str = ""              # comma-separated filter (e.g. "galaxy,open_cluster"); "" = all
     highlight_messier: bool = False
+    common_names: bool = False       # show common DSO names alongside catalog ids
+    galactic_equator: bool = False   # draw the galactic equator great circle

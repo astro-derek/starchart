@@ -270,6 +270,20 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         help="highlight Messier objects with a faint tinted fill",
     )
+    parser.add_argument(
+        "--common-names",
+        dest="common_names",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="include common names (e.g. 'Orion Nebula') with DSO labels",
+    )
+    parser.add_argument(
+        "--galactic-equator",
+        dest="galactic_equator",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="draw the galactic equator as a second great-circle line",
+    )
     return parser
 
 

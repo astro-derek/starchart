@@ -5,6 +5,7 @@ import math
 from PIL import Image, ImageDraw
 
 from starchart.catalog import CATALOG_EPOCH_J1991_25
+from starchart.dso_names import lookup_common_name
 from starchart.presets import resolve_theme
 from starchart.projections import get_coords, pixels_per_arcmin
 from starchart.render_catalog import is_multiple_star, precess_equatorial
@@ -270,6 +271,10 @@ def draw_chart(data, ngc, args, runtime):
 
     draw_ecliptic(chart, args, theme)
 
+    if getattr(args, "galactic_equator", False):
+        console("plotting galactic equator...")
+        draw_galactic_equator(chart, args, theme)
+
     if args.names:
         console("plotting constellation names...")
         draw_names(chart, args, runtime, theme)
@@ -479,14 +484,20 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
 
     # --- NGC labels --------------------------------------------------------
     console("writing ngc labels...")
+    show_common = getattr(args, "common_names", False)
     count = 0
     for row in ngc:
         if row.mag <= args.ngc_max or row.name.startswith("M"):
             if row.name:
+                label_text = row.name
+                if show_common:
+                    common = lookup_common_name(row.name)
+                    if common:
+                        label_text = f"{row.name} {common}"
                 hm, _ = _ngc_half_sizes(row, ppm, args.scaleR)
                 point = find_free(
                     row.point,
-                    row.name,
+                    label_text,
                     row.font,
                     image,
                     hm,
@@ -496,13 +507,13 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                     grid=grid,
                 )
                 if point:
-                    metrics = get_text_size(row.font, row.name)
+                    metrics = get_text_size(row.font, label_text)
                     lx, ly = point["x"], point["y"] + NGC_LABEL_Y_OFFSET
                     grid.place(lx, ly, lx + metrics[0], ly + metrics[1])
                     draw_text_with_halo(
                         chart,
                         (lx, ly),
-                        row.name,
+                        label_text,
                         row.font,
                         theme.ngc_label,
                     )
@@ -535,6 +546,75 @@ def draw_ecliptic(chart, args, theme):
                 width=args.ecliptic_line_width,
             )
 
+        previous = point
+
+
+# Galactic north pole in J2000 equatorial coordinates (IAU 1958 / ICRS).
+_GAL_POLE_RA_DEG = 192.85948
+_GAL_POLE_DEC_DEG = 27.12825
+
+
+def _galactic_equator_point(longitude_deg: float) -> tuple[float, float]:
+    """Convert a galactic longitude (b=0) to equatorial (ra_hours, dec_deg)."""
+    # Equatorial unit vector of the galactic pole.
+    pra = math.radians(_GAL_POLE_RA_DEG)
+    pdec = math.radians(_GAL_POLE_DEC_DEG)
+    pole = (
+        math.cos(pdec) * math.cos(pra),
+        math.cos(pdec) * math.sin(pra),
+        math.sin(pdec),
+    )
+    # Direction along the galactic equator at l=0 (towards galactic centre,
+    # ICRS RA=266.4051 deg, Dec=-28.9362 deg).
+    gc_ra = math.radians(266.4051)
+    gc_dec = math.radians(-28.9362)
+    gc = (
+        math.cos(gc_dec) * math.cos(gc_ra),
+        math.cos(gc_dec) * math.sin(gc_ra),
+        math.sin(gc_dec),
+    )
+    # Third basis vector = pole x gc (towards l = +90 in galactic).
+    cross = (
+        pole[1] * gc[2] - pole[2] * gc[1],
+        pole[2] * gc[0] - pole[0] * gc[2],
+        pole[0] * gc[1] - pole[1] * gc[0],
+    )
+    long_rad = math.radians(longitude_deg)
+    cos_l = math.cos(long_rad)
+    sin_l = math.sin(long_rad)
+    v = (
+        cos_l * gc[0] + sin_l * cross[0],
+        cos_l * gc[1] + sin_l * cross[1],
+        cos_l * gc[2] + sin_l * cross[2],
+    )
+    dec = math.asin(v[2])
+    ra = math.atan2(v[1], v[0])
+    if ra < 0:
+        ra += 2 * math.pi
+    return math.degrees(ra) / 15.0, math.degrees(dec)
+
+
+def draw_galactic_equator(chart, args, theme):
+    """Draw the galactic equator as a great-circle dashed line."""
+    previous = None
+    color = with_alpha(theme.coordinates, 0.7)
+    width = max(args.ecliptic_line_width, 2)
+    for step in range(0, 720):
+        # 0.5-degree steps so the line stays smooth at high zoom.
+        longitude = step / 2.0
+        ra_hours, dec_deg = _galactic_equator_point(longitude)
+        point = get_epoch_coords(ra_hours, dec_deg, args)
+        if not point:
+            previous = None
+            continue
+        # Dash pattern: draw segment on every other 2-degree block.
+        on = (step % 4) >= 2
+        if previous and on:
+            chart.line(
+                [(previous["x"], previous["y"]), (point["x"], point["y"])],
+                fill=color,
+                width=width,
+            )
         previous = point
 
 
