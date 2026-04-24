@@ -276,19 +276,59 @@ PAGE_RENDER_DEFAULTS = {
 }
 
 PROJECTION_MAG_DEFAULTS = {
-    "A0": {"stereo": 14.0, "polar": 12.0, "gnomonic": 15.0},
-    "A1": {"stereo": 10.0, "polar": 10.0, "gnomonic": 15.0},
-    "A2": {"stereo": 8.0, "polar": 8.0, "gnomonic": 15.0},
-    "A3": {"stereo": 7.0, "polar": 7.0, "gnomonic": 15.0},
-    "A4": {"stereo": 6.0, "polar": 6.0, "gnomonic": 15.0},
+    "A0": {
+        "stereo": 14.0, "polar": 12.0, "gnomonic": 15.0,
+        "orthographic": 12.0, "aitoff": 12.0, "mollweide": 12.0,
+        "azeq": 12.0, "mercator": 12.0,
+    },
+    "A1": {
+        "stereo": 10.0, "polar": 10.0, "gnomonic": 15.0,
+        "orthographic": 10.0, "aitoff": 10.0, "mollweide": 10.0,
+        "azeq": 10.0, "mercator": 10.0,
+    },
+    "A2": {
+        "stereo": 8.0, "polar": 8.0, "gnomonic": 15.0,
+        "orthographic": 8.0, "aitoff": 8.0, "mollweide": 8.0,
+        "azeq": 8.0, "mercator": 8.0,
+    },
+    "A3": {
+        "stereo": 7.0, "polar": 7.0, "gnomonic": 15.0,
+        "orthographic": 7.0, "aitoff": 7.0, "mollweide": 7.0,
+        "azeq": 7.0, "mercator": 7.0,
+    },
+    "A4": {
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 15.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
 }
 
 PROJECTION_LABEL_LIMIT_DEFAULTS = {
-    "A0": {"stereo": 6.0, "polar": 6.0, "gnomonic": 6.0},
-    "A1": {"stereo": 7.0, "polar": 7.0, "gnomonic": 7.0},
-    "A2": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
-    "A3": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
-    "A4": {"stereo": 4.0, "polar": 4.0, "gnomonic": 6.0},
+    "A0": {
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 6.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
+    "A1": {
+        "stereo": 7.0, "polar": 7.0, "gnomonic": 7.0,
+        "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
+        "azeq": 5.0, "mercator": 5.0,
+    },
+    "A2": {
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "orthographic": 4.0, "aitoff": 4.0, "mollweide": 4.0,
+        "azeq": 4.0, "mercator": 4.0,
+    },
+    "A3": {
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "orthographic": 3.5, "aitoff": 3.5, "mollweide": 3.5,
+        "azeq": 3.5, "mercator": 3.5,
+    },
+    "A4": {
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
+        "azeq": 3.0, "mercator": 3.0,
+    },
 }
 
 
