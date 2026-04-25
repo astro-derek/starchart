@@ -365,6 +365,9 @@ def draw_chart(data, ngc, args, runtime):
 
     if getattr(args, "fov_circle", 0.0) and args.fov_circle > 0:
         draw_fov_circle(chart, args, theme)
+    elif args.type == "gnomonic":
+        # Auto-draw a subtle boundary ring showing the full gnomonic FOV.
+        _draw_gnomonic_fov_ring(chart, args, theme)
 
     if getattr(args, "scale_bar", True):
         draw_scale_bar(chart, image, args, runtime, theme)
@@ -839,12 +842,12 @@ def draw_names(chart, args, runtime, theme):
     for name in names:
         coords = get_epoch_coords(name["ra"], name["dec"], args)
         if coords:
-            chart.text(
-                (coords["x"], coords["y"]),
-                name["name"],
-                font=runtime.fonts.con_font,
-                fill=theme.con_label,
-            )
+            text = name["name"]
+            w, h = get_text_size(runtime.fonts.con_font, text)
+            # Centre the label on the coordinate rather than anchoring top-left.
+            x = coords["x"] - w // 2
+            y = coords["y"] - h // 2
+            draw_text_with_halo(chart, (x, y), text, runtime.fonts.con_font, theme.con_label)
         count += 1
         progress(runtime, count, len(names))
 
@@ -888,6 +891,20 @@ def draw_declination_lines(chart, args, runtime, theme):
 
     count = end_dec - start_dec
 
+    # Choose one dec line to annotate with RA hour labels.
+    if args.type == "stereo":
+        ra_label_dec = 0
+    elif args.type == "gnomonic":
+        ra_label_dec = max(start_dec, min(end_dec - step, math.trunc(args.dec - 10)))
+    elif args.type == "polar":
+        ra_label_dec = 57 if args.dec >= 0 else -57
+    elif args.type in {"aitoff", "mollweide", "mercator"}:
+        ra_label_dec = -60
+    elif args.type in {"orthographic", "azeq"}:
+        ra_label_dec = -60
+    else:
+        ra_label_dec = start_dec
+
     for dec in range(start_dec, end_dec, step):
         ra = start_ra
         previous = None
@@ -904,6 +921,13 @@ def draw_declination_lines(chart, args, runtime, theme):
                 hour = round(ra, 0)
                 if hour < 0:
                     hour = 24 + hour
+                if dec == ra_label_dec and point:
+                    chart.text(
+                        (point["x"] + 4, point["y"] + 2),
+                        f"{int(hour)}h",
+                        font=runtime.fonts.arial_small,
+                        fill=grid_color,
+                    )
             ra += float(ONE_TWELFTH)
             tick += 1
             previous = point
@@ -1348,6 +1372,25 @@ def draw_fov_circle(chart, args, theme):
     ch = 5
     chart.line([(cx - ch, cy), (cx + ch, cy)], fill=theme.coordinates)
     chart.line([(cx, cy - ch), (cx, cy + ch)], fill=theme.coordinates)
+
+
+def _draw_gnomonic_fov_ring(chart, args, theme):
+    """Draw a subtle circular boundary ring showing the gnomonic FOV extent."""
+    ppm = pixels_per_arcmin(args.projection_context)
+    # args.fov is the full field width in degrees; use half as the ring radius.
+    radius_px = args.fov * 60.0 * ppm / 2.0
+    if radius_px <= 0:
+        return
+    centre = get_coords(args.ra, args.dec, args.projection_context)
+    if centre is None:
+        return
+    cx, cy = centre["x"], centre["y"]
+    ring_color = with_alpha(theme.coordinates, 0.5)
+    chart.ellipse(
+        (cx - radius_px, cy - radius_px, cx + radius_px, cy + radius_px),
+        outline=ring_color,
+        width=1,
+    )
 
 
 def draw_text_with_halo(chart, position, text, font, fill_color):
