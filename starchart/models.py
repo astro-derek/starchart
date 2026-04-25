@@ -26,6 +26,8 @@ class RenderObject:
     is_catalog_double: bool = False
     is_catalog_variable: bool = False
     bv: float = float("nan")  # Johnson B-V color index; NaN when unknown
+    pm_ra: float = 0.0        # proper motion in RA (mas/yr, already × cos δ)
+    pm_dec: float = 0.0       # proper motion in Dec (mas/yr)
 
 
 @dataclass
@@ -88,3 +90,4 @@ class ChartSettings:
     variables_set: Any = None        # frozenset of HIP IDs known to be variable
     show_variables: bool = False     # overlay variable-star indicator
     star_colors: bool = False        # tint stars by B-V color index
+    show_pm_trails: bool = False     # draw proper-motion trail from catalog epoch

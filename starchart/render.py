@@ -24,6 +24,7 @@ DOUBLE_TWIN_OFFSET = 2       # x-offset for the secondary disk of a WDS double
 DOUBLE_TWIN_RADIUS_DELTA = 1 # secondary disk is slightly smaller than the primary
 VARIABLE_RING_OFFSET = 2     # gap between star disk and outer variable ring
 VARIABLE_RING_WIDTH = 1
+PM_TRAIL_MIN_MAS_PER_YR = 200.0   # only draw trails for stars above this total pm
 
 # Anchor table mapping Johnson B-V color index to an approximate sRGB tint.
 # Values follow the conventional "stellar color" lookup used by many sky atlases:
@@ -134,16 +135,21 @@ def _classify_ngc_type(raw_type: str) -> str:
 def _ngc_half_sizes(row, ppm: float, scale_r: float) -> tuple[float, float]:
     """Return (half_major_px, half_minor_px) for an NGC object.
 
-    Uses the catalog major/minor axes when available; falls back to the
-    legacy hard-coded default otherwise.
+    Uses the catalog major/minor axes when available; falls back to a
+    magnitude-scaled default so brighter objects appear larger even when
+    angular-size data is absent.
     """
     if row.ngc_major > 0:
         half_major = max(row.ngc_major * ppm / 2.0, NGC_MIN_RADIUS_PX) * scale_r
         minor = row.ngc_minor if row.ngc_minor > 0 else row.ngc_major * 0.5
         half_minor = max(minor * ppm / 2.0, NGC_MIN_RADIUS_PX * 0.5) * scale_r
     else:
-        half_major = NGC_HALF_WIDTH * scale_r
-        half_minor = NGC_HALF_HEIGHT * scale_r
+        # Scale symbol by magnitude: brighter (lower mag) → larger icon.
+        # mag 6 → radius ~12 px, mag 14 → radius ~5 px, clamp to [5, 14].
+        mag = row.mag if row.mag < 90 else 12.0
+        base_r = max(5.0, min(14.0, 5.0 + (14.0 - mag) * (9.0 / 8.0)))
+        half_major = base_r * scale_r
+        half_minor = max(3.0, half_major * 0.5)
     return half_major, half_minor
 
 
@@ -440,6 +446,7 @@ def draw_ngc(chart, ngc, args, runtime, theme):
 def draw_stars(chart, data, args, runtime, theme):
     show_variables = getattr(args, "show_variables", False)
     star_colors = getattr(args, "star_colors", False)
+    show_pm_trails = getattr(args, "show_pm_trails", False)
     count = 0
     for row in data:
         point = row.point
@@ -483,6 +490,25 @@ def draw_stars(chart, data, args, runtime, theme):
                 outline=theme.ink,
                 width=VARIABLE_RING_WIDTH,
             )
+
+        # Proper-motion trail: line from catalog-epoch position to current epoch.
+        if show_pm_trails and (abs(row.pm_ra) + abs(row.pm_dec)) >= PM_TRAIL_MIN_MAS_PER_YR:
+            delta_years = args.epoch - CATALOG_EPOCH_J1991_25
+            if delta_years != 0:
+                # Approximate trail vector from pm in mas/yr converted to pixels.
+                # pm_ra is the full motion (not cos-corrected) so 1 mas in RA ≈ screen dx.
+                ppm_val = pixels_per_arcmin(args.projection_context)
+                if ppm_val > 0:
+                    px_per_mas = ppm_val / 60000.0
+                    dx = row.pm_ra * delta_years * px_per_mas
+                    dy = -row.pm_dec * delta_years * px_per_mas  # screen y inverts dec
+                    trail_x = point.x - dx
+                    trail_y = point.y - dy
+                    chart.line(
+                        [(trail_x, trail_y), (point.x, point.y)],
+                        fill=theme.ink,
+                        width=1,
+                    )
 
         count += 1
         progress(runtime, count, len(data))
@@ -601,7 +627,7 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                 )
                 if point:
                     metrics = get_text_size(row.font, label_text)
-                    lx, ly = point["x"], point["y"] + NGC_LABEL_Y_OFFSET
+                    lx, ly = point["x"], point["y"]
                     grid.place(lx, ly, lx + metrics[0], ly + metrics[1])
                     draw_text_with_halo(
                         chart,
@@ -619,11 +645,13 @@ def draw_ecliptic(chart, args, theme):
     sineps = math.sin(RADIANS * angle_ecliptic)
     previous = None
 
-    for degree in range(1, 360):
-        ra = float(degree) / 12
+    for step in range(1, 720):
+        degree = step / 2.0
+        ra = degree / 12.0
         dec = math.asin(sineps * math.sin(ra * RADIANS * 15)) * (180 / math.pi)
         point = get_epoch_coords(ra, dec, args)
         if not point:
+            previous = None
             continue
 
         x0 = point["x"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
@@ -632,7 +660,9 @@ def draw_ecliptic(chart, args, theme):
         y1 = point["y"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
         chart.ellipse((x0, y0, x1, y1), fill=theme.ecliptic)
 
-        if previous:
+        # Dash pattern: draw on every other 2-degree block (steps 2-3 of each 4).
+        on = (step % 4) >= 2
+        if previous and on:
             chart.line(
                 [(point["x"], point["y"]), (previous["x"], previous["y"])],
                 fill=theme.ecliptic,
@@ -720,14 +750,30 @@ def draw_borders(chart, args, runtime, theme):
     current = ""
     previous = None
     count = len(boundaries)
+    # Dashed borders: accumulate distance along each constellation boundary and
+    # alternate between drawing and skipping every BORDER_DASH_PX pixels.
+    BORDER_DASH_PX = 14
+    dist_acc = 0.0
     for index, row in enumerate(boundaries, start=1):
         coords = get_epoch_coords(row["ra"], row["dec"], args)
         if coords and previous and row["con"] == current:
-            chart.line(
-                [(previous["x"], previous["y"]), (coords["x"], coords["y"])],
-                fill=border_color,
-                width=args.con_line_width,
-            )
+            dx = coords["x"] - previous["x"]
+            dy = coords["y"] - previous["y"]
+            seg_len = math.hypot(dx, dy)
+            if seg_len > 0:
+                # Determine which part of the dash cycle this segment falls in.
+                on = (int(dist_acc / BORDER_DASH_PX) % 2) == 0
+                if on:
+                    chart.line(
+                        [(previous["x"], previous["y"]), (coords["x"], coords["y"])],
+                        fill=border_color,
+                        width=args.con_line_width,
+                    )
+                dist_acc += seg_len
+        else:
+            dist_acc = 0.0
+        if row["con"] != current:
+            dist_acc = 0.0
         current = row["con"]
         previous = coords
         progress(runtime, index, count)

@@ -298,6 +298,13 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         help="tint stars by B-V color index (off by default; renders plain ink)",
     )
+    parser.add_argument(
+        "--show-pm-trails",
+        dest="show_pm_trails",
+        default=False,
+        action=argparse.BooleanOptionalAction,
+        help="draw a proper-motion trail for high-pm stars (catalog epoch to target epoch)",
+    )
     return parser
 
 

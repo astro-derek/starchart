@@ -156,6 +156,8 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, d
         is_catalog_double=is_double,
         is_catalog_variable=is_variable,
         bv=bv,
+        pm_ra=pm_ra,
+        pm_dec=pm_dec,
     )
 
 
@@ -239,6 +241,8 @@ def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords, doub
         prox="999",
         hip="",
         bv=tycho2_bv(row),
+        pm_ra=pm_ra,
+        pm_dec=pm_dec,
     )
 
 
