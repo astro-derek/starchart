@@ -277,6 +277,7 @@ def build_command(
         "--common-names",
         "--galactic-equator",
         "--show-variables",
+        "--star-colors",
         "--out",
         str(output_path),
         *CHART_PRESETS[chart_name],

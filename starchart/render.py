@@ -1036,10 +1036,30 @@ _LEGEND_DSO_ITEMS = [
     ("Star group", "STAR_GROUP"),
 ]
 
+# (label, B-V) pairs sampled from each major spectral-type range. Used only
+# when --star-colors is enabled so the legend explains what the tint means.
+_LEGEND_COLOR_ITEMS = [
+    ("O / B  (hot, blue)", -0.30),
+    ("A  (white)",          0.00),
+    ("F / G  (yellow)",     0.60),
+    ("K  (orange)",         1.15),
+    ("M  (red)",            1.60),
+]
+
 
 def _draw_legend_symbol(chart, cx, cy, kind, theme):
     """Draw a fixed-size legend symbol centred at (cx, cy)."""
     c = theme.ink
+    if isinstance(kind, tuple) and kind and kind[0] == "color":
+        # ("color", bv) — coloured swatch for the star-colors legend.
+        _, bv = kind
+        r = LEGEND_STAR_MEDIUM_R + 1
+        chart.ellipse(
+            (cx - r, cy - r, cx + r, cy + r),
+            fill=bv_to_rgb(float(bv)),
+            outline=theme.outline,
+        )
+        return
     if kind == "star_bright":
         r = LEGEND_STAR_BRIGHT_R
         chart.ellipse((cx - r, cy - r, cx + r, cy + r), fill=c, outline=theme.outline)
@@ -1113,23 +1133,29 @@ def draw_legend(chart, image, args, runtime, theme):
     """Draw a symbol legend in the bottom-left corner of the chart."""
     font = runtime.fonts.arial_small
 
+    show_colors = getattr(args, "star_colors", False)
+    color_items = _LEGEND_COLOR_ITEMS if show_colors else []
+
     # Measure text to compute box width
     all_labels = (
         ["STARS"] + [lbl for lbl, _ in _LEGEND_STAR_ITEMS]
         + ["DEEP-SKY OBJECTS"] + [lbl for lbl, _ in _LEGEND_DSO_ITEMS]
     )
+    if show_colors:
+        all_labels += ["STAR COLORS"] + [lbl for lbl, _ in color_items]
     text_widths = [get_text_size(font, lbl)[0] for lbl in all_labels]
     max_text_w = max(text_widths)
     _, char_h = get_text_size(font, "Ay")
     row_h = max(char_h + 4, LEGEND_ROW_HEIGHT)
 
-    n_items = len(_LEGEND_STAR_ITEMS) + len(_LEGEND_DSO_ITEMS)
+    n_items = len(_LEGEND_STAR_ITEMS) + len(_LEGEND_DSO_ITEMS) + len(color_items)
+    n_sections = 3 if show_colors else 2
     box_w = (
         LEGEND_PADDING * 2 + LEGEND_SYMBOL_AREA + LEGEND_TEXT_GAP + max_text_w
     )
     box_h = (
         LEGEND_PADDING * 2
-        + 2 * (row_h + LEGEND_SECTION_GAP)   # two section headers
+        + n_sections * (row_h + LEGEND_SECTION_GAP)
         + n_items * row_h
     )
 
@@ -1161,6 +1187,11 @@ def draw_legend(chart, image, args, runtime, theme):
 
     draw_section("STARS", _LEGEND_STAR_ITEMS)
     draw_section("DEEP-SKY OBJECTS", _LEGEND_DSO_ITEMS)
+    if show_colors:
+        draw_section(
+            "STAR COLORS",
+            [(lbl, ("color", bv)) for lbl, bv in color_items],
+        )
 
 
 # ---------------------------------------------------------------------------
