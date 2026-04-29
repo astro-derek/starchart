@@ -11,6 +11,8 @@ from starchart.presets import (
     render_defaults_for_page_size,
     resolve_label_limit_default,
     resolve_mag_default,
+    resolve_ngc_mag_default,
+    resolve_ngc_label_limit_default,
     resolve_page_dimensions,
 )
 from starchart.resources import resolve_output_path
@@ -26,18 +28,21 @@ SCALE_OPTION_NAMES = ("-S", "--scaleR")
 FACTOR_OPTION_NAMES = ("-F", "--factor")
 LABEL_LIMIT_OPTION_NAMES = ("-l", "--labelLimit")
 MAG_OPTION_NAMES = ("-m", "--mag")
-CON_FONT_OPTION_NAMES = ("--con_font",)
-BAYER_FONT_OPTION_NAMES = ("--bayer_font",)
-HIP_FONT_OPTION_NAMES = ("--hip_font",)
-NGC_FONT_OPTION_NAMES = ("--ngc_font",)
-CON_FONT_PT_OPTION_NAMES = ("--con_font_pt",)
-BAYER_FONT_PT_OPTION_NAMES = ("--bayer_font_pt",)
-HIP_FONT_PT_OPTION_NAMES = ("--hip_font_pt",)
-NGC_FONT_PT_OPTION_NAMES = ("--ngc_font_pt",)
-FIGURE_LINE_WIDTH_OPTION_NAMES = ("--figure_line_width",)
-CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width",)
-ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width",)
-TICK_WIDTH_OPTION_NAMES = ("--tick_width",)
+NGC_MAX_OPTION_NAMES = ("--ngc_max", "--ngc-max")
+CON_FONT_OPTION_NAMES = ("--con_font", "--con-font")
+BAYER_FONT_OPTION_NAMES = ("--bayer_font", "--bayer-font")
+HIP_FONT_OPTION_NAMES = ("--hip_font", "--hip-font")
+NGC_FONT_OPTION_NAMES = ("--ngc_font", "--ngc-font")
+CON_FONT_PT_OPTION_NAMES = ("--con_font_pt", "--con-font-pt")
+BAYER_FONT_PT_OPTION_NAMES = ("--bayer_font_pt", "--bayer-font-pt")
+HIP_FONT_PT_OPTION_NAMES = ("--hip_font_pt", "--hip-font-pt")
+NGC_FONT_PT_OPTION_NAMES = ("--ngc_font_pt", "--ngc-font-pt")
+NGC_LABEL_LIMIT_OPTION_NAMES = ("--ngc_label_limit", "--ngc-label-limit")
+FIGURE_LINE_WIDTH_OPTION_NAMES = ("--figure_line_width", "--figure-line-width")
+CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width", "--con-line-width")
+ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width", "--ecliptic-line-width")
+ECLIPTIC_DATE_INTERVAL_OPTION_NAMES = ("--ecliptic_date_interval", "--ecliptic-date-interval")
+TICK_WIDTH_OPTION_NAMES = ("--tick_width", "--tick-width")
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
 CATALOGUE_OPTION_NAMES = ("-c", "--catalogue")
 
@@ -92,29 +97,41 @@ def build_parser() -> argparse.ArgumentParser:
         help="catalogue to use for the query",
     )
     parser.add_argument(
-        "--catalog_format",
+        "--catalog_format", "--catalog-format",
         choices=["auto", "text", "binary"],
         default="auto",
+        dest="catalog_format",
         help="catalog format for render-time star loading",
     )
     parser.add_argument(
-        "-L", "--labels", action="store_false", default=True, help="draw labels on objects"
-    )
-    parser.add_argument(
-        "-G", "--grid", action="store_false", default=True, help="draw coordinate grid"
-    )
-    parser.add_argument(
-        "-B",
-        "--borders",
-        action="store_false",
+        "--labels",
         default=True,
-        help="draw constellation border lines",
+        action=argparse.BooleanOptionalAction,
+        help="draw labels on objects (use --no-labels to disable)",
     )
     parser.add_argument(
-        "--figures", action="store_false", default=True, help="draw constellation figures"
+        "--grid",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw coordinate grid (use --no-grid to disable)",
     )
     parser.add_argument(
-        "-N", "--names", action="store_false", default=True, help="draw constellation names"
+        "--borders",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw constellation border lines (use --no-borders to disable)",
+    )
+    parser.add_argument(
+        "--figures",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw constellation figures (use --no-figures to disable)",
+    )
+    parser.add_argument(
+        "--names",
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="draw constellation names (use --no-names to disable)",
     )
 
     parser.add_argument(
@@ -146,7 +163,6 @@ def build_parser() -> argparse.ArgumentParser:
         "-p", "--process", default=False, action="store_true", help="quit query on first result"
     )
     parser.add_argument(
-        "-ff",
         "--filter",
         default=False,
         action="store_true",
@@ -156,54 +172,66 @@ def build_parser() -> argparse.ArgumentParser:
         "-n", "--ngc", default=False, action="store_true", help="only query ngc catalogue"
     )
     parser.add_argument(
-        "-o",
         "--queryonly",
         default=True,
-        action="store_false",
-        help="draw the chart aswell - centered on the first result",
+        action=argparse.BooleanOptionalAction,
+        help="stop after query without rendering a chart (use --no-queryonly to also render)",
     )
 
     parser.add_argument(
-        "--ngc_max", type=float, default=9, help="limiting magnitude for ngc objects"
+        "--ngc_max", "--ngc-max", dest="ngc_max", type=float, default=9, help="limiting magnitude for ngc objects"
+    )
+    parser.add_argument(
+        "--ngc_label_limit",
+        "--ngc-label-limit",
+        dest="ngc_label_limit",
+        type=float,
+        default=None,
+        help="limiting magnitude for ngc labels (defaults from --page-size preset)",
     )
     parser.add_argument("--rmax", type=float, default=50, help="max distance of label from object")
     parser.add_argument("--dpi", type=float, default=300, help="dots per inch for image")
 
     parser.add_argument(
-        "--con_font", type=int, default=64, help="size of font used for constellation labels"
+        "--con_font", "--con-font", dest="con_font", type=int, default=64, help="size of font used for constellation labels"
     )
     parser.add_argument(
-        "--bayer_font",
+        "--bayer_font", "--bayer-font",
+        dest="bayer_font",
         type=int,
         default=14,
         help="size of font used for stars identified by bayer / flamsteed",
     )
     parser.add_argument(
-        "--hip_font", type=int, default=12, help="size of font used for hipparchos ids"
+        "--hip_font", "--hip-font", dest="hip_font", type=int, default=12, help="size of font used for hipparchos ids"
     )
     parser.add_argument(
-        "--ngc_font", type=int, default=12, help="size of font used for ngc object labels"
+        "--ngc_font", "--ngc-font", dest="ngc_font", type=int, default=12, help="size of font used for ngc object labels"
     )
     parser.add_argument(
-        "--con_font_pt",
+        "--con_font_pt", "--con-font-pt",
+        dest="con_font_pt",
         type=float,
         default=None,
         help="constellation label font size in points (converted to pixels using dpi)",
     )
     parser.add_argument(
-        "--bayer_font_pt",
+        "--bayer_font_pt", "--bayer-font-pt",
+        dest="bayer_font_pt",
         type=float,
         default=None,
         help="bayer/flamsteed label font size in points (converted to pixels using dpi)",
     )
     parser.add_argument(
-        "--hip_font_pt",
+        "--hip_font_pt", "--hip-font-pt",
+        dest="hip_font_pt",
         type=float,
         default=None,
         help="hipparchos label font size in points (converted to pixels using dpi)",
     )
     parser.add_argument(
-        "--ngc_font_pt",
+        "--ngc_font_pt", "--ngc-font-pt",
+        dest="ngc_font_pt",
         type=float,
         default=None,
         help="ngc label font size in points (converted to pixels using dpi)",
@@ -211,16 +239,30 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument("--out", default=None, help="filename for output")
 
-    parser.add_argument("--figure_line_width", type=int, default=1, help="width for figure lines")
-    parser.add_argument("--con_line_width", type=int, default=1, help="width for border lines")
-    parser.add_argument("--ecliptic_line_width", type=int, default=1, help="width for ecliptic")
-    parser.add_argument("--tick_width", type=int, default=1, help="width for tick lines")
+    parser.add_argument("--figure_line_width", "--figure-line-width", dest="figure_line_width", type=int, default=1, help="width for figure lines")
+    parser.add_argument("--con_line_width", "--con-line-width", dest="con_line_width", type=int, default=1, help="width for border lines")
+    parser.add_argument("--ecliptic_line_width", "--ecliptic-line-width", dest="ecliptic_line_width", type=int, default=1, help="width for ecliptic")
+    parser.add_argument("--ecliptic_date_interval", "--ecliptic-date-interval", dest="ecliptic_date_interval", type=int, default=0, help="show Sun date labels on ecliptic every N degrees (0 = disabled)")
+    parser.add_argument("--tick_width", "--tick-width", dest="tick_width", type=int, default=1, help="width for tick lines")
 
     parser.add_argument(
-        "--show_hip",
+        "--show_hip", "--show-hip",
+        dest="show_hip",
         action="store_true",
         default=False,
         help="show hip number if no flamsteed or bayer name",
+    )
+    parser.add_argument(
+        "--star-label-mode",
+        dest="star_label_mode",
+        choices=["priority", "proper", "bayer", "flamsteed", "hipparchos", "tycho", "none"],
+        default="priority",
+        help=(
+            "how to label stars: "
+            "'priority' uses proper->bayer->flamsteed->hipparchos->tycho; "
+            "'proper', 'bayer', 'flamsteed', 'hipparchos', and 'tycho' force a specific system; "
+            "'none' suppresses star name labels."
+        ),
     )
     parser.add_argument(
         "--theme",
@@ -346,8 +388,14 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
         values["height"] = dimensions.height_inches
     if not option_was_supplied(params, MAG_OPTION_NAMES):
         values["mag"] = resolve_mag_default(str(page_size), str(values["type"]))
+    if not option_was_supplied(params, NGC_MAX_OPTION_NAMES):
+        values["ngc_max"] = resolve_ngc_mag_default(str(page_size), str(values["type"]))
     if not option_was_supplied(params, LABEL_LIMIT_OPTION_NAMES):
         values["labelLimit"] = resolve_label_limit_default(str(page_size), str(values["type"]))
+    if not option_was_supplied(params, NGC_LABEL_LIMIT_OPTION_NAMES):
+        values["ngc_label_limit"] = resolve_ngc_label_limit_default(
+            str(page_size), str(values["type"])
+        )
     if not option_was_supplied(params, CATALOGUE_OPTION_NAMES):
         values["catalogue"] = "data/tyc_catalog.dat"
 

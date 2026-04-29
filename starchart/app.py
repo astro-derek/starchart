@@ -3,7 +3,7 @@ from pathlib import Path
 
 from starchart.cli import parse_chart_args, prepare_render_args
 from starchart.models import ChartRuntime
-from starchart.naming import fix_star_name
+from starchart.naming import fix_star_name, load_proper_name_lookup, load_tyc_proper_name_lookup
 from starchart.projections import build_projection_context, calc_cmax, get_coords
 from starchart.query import run_query
 from starchart.render import draw_chart
@@ -44,6 +44,12 @@ def create_chart(args, runtime):
     args.projection_context = build_projection_context(args)
     args.doubles_set = load_doubles_index()
     args.variables_set = load_variables_index()
+    if getattr(args, "star_label_mode", "priority") in {"priority", "proper"}:
+        args.proper_name_lookup = load_proper_name_lookup()
+        args.tyc_proper_name_lookup = load_tyc_proper_name_lookup()
+    else:
+        args.proper_name_lookup = {}
+        args.tyc_proper_name_lookup = {}
     fonts = CatalogFonts(
         star_label=runtime.fonts.times,
         hip_label=runtime.fonts.arial,

@@ -214,35 +214,35 @@ PAGE_SIZES = {
 
 PAGE_RENDER_DEFAULTS = {
     "A0": {
-        "factor": 1.0,
-        "scaleR": 1.0,
+        "factor": 2.0,
+        "scaleR": 1.5,
         "con_font_pt": 32.0,
-        "bayer_font_pt": 12.0,
-        "hip_font_pt": 8.0,
+        "bayer_font_pt": 9,
+        "hip_font_pt": 7.5,
         "ngc_font_pt": 7.0,
         "figure_line_width": 3,
         "con_line_width": 3,
         "ecliptic_line_width": 4,
-        "tick_width": 2,
+        "tick_width": 1,
     },
     "A1": {
-        "factor": 1.0,
-        "scaleR": 1.0,
+        "factor": 2.0,
+        "scaleR": 1.5,
         "con_font_pt": 27.0,
-        "bayer_font_pt": 9.0,
-        "hip_font_pt": 8.0,
+        "bayer_font_pt": 9,
+        "hip_font_pt": 7.5,
         "ngc_font_pt": 7.0,
         "figure_line_width": 2,
         "con_line_width": 2,
         "ecliptic_line_width": 3,
-        "tick_width": 2,
+        "tick_width": 1,
     },
     "A2": {
-        "factor": 1.5,
-        "scaleR": 1.0,
+        "factor": 2.0,
+        "scaleR": 1.5,
         "con_font_pt": 22.0,
-        "bayer_font_pt": 9.0,
-        "hip_font_pt": 8.0,
+        "bayer_font_pt": 7.5,
+        "hip_font_pt": 7.5,
         "ngc_font_pt": 7.0,
         "figure_line_width": 2,
         "con_line_width": 2,
@@ -253,8 +253,8 @@ PAGE_RENDER_DEFAULTS = {
         "factor": 2.0,
         "scaleR": 1.5,
         "con_font_pt": 20.0,
-        "bayer_font_pt": 9.0,
-        "hip_font_pt": 8.0,
+        "bayer_font_pt": 7.5,
+        "hip_font_pt": 7.5,
         "ngc_font_pt": 7.0,
         "figure_line_width": 1,
         "con_line_width": 1,
@@ -265,8 +265,8 @@ PAGE_RENDER_DEFAULTS = {
         "factor": 2.0,
         "scaleR": 1.5,
         "con_font_pt": 18.0,
-        "bayer_font_pt": 9.0,
-        "hip_font_pt": 8.0,
+        "bayer_font_pt": 7.5,
+        "hip_font_pt": 7.5,
         "ngc_font_pt": 7.0,
         "figure_line_width": 1,
         "con_line_width": 1,
@@ -277,27 +277,27 @@ PAGE_RENDER_DEFAULTS = {
 
 PROJECTION_MAG_DEFAULTS = {
     "A0": {
-        "stereo": 14.0, "polar": 12.0, "gnomonic": 15.0,
+        "stereo": 7.0, "polar": 12.0, "gnomonic": 15.0,
         "orthographic": 12.0, "aitoff": 12.0, "mollweide": 12.0,
         "azeq": 12.0, "mercator": 12.0,
     },
     "A1": {
-        "stereo": 10.0, "polar": 10.0, "gnomonic": 15.0,
+        "stereo": 7.0, "polar": 10.0, "gnomonic": 15.0,
         "orthographic": 10.0, "aitoff": 10.0, "mollweide": 10.0,
         "azeq": 10.0, "mercator": 10.0,
     },
     "A2": {
-        "stereo": 8.0, "polar": 8.0, "gnomonic": 15.0,
+        "stereo": 7.0, "polar": 8.0, "gnomonic": 15.0,
         "orthographic": 8.0, "aitoff": 6.0, "mollweide": 6.0,
         "azeq": 6.0, "mercator": 6.0,
     },
     "A3": {
-        "stereo": 7.0, "polar": 7.0, "gnomonic": 15.0,
+        "stereo": 6.0, "polar": 7.0, "gnomonic": 15.0,
         "orthographic": 7.0, "aitoff": 6.0, "mollweide": 6.0,
         "azeq": 6.0, "mercator": 6.0,
     },
     "A4": {
-        "stereo": 6.0, "polar": 6.0, "gnomonic": 15.0,
+        "stereo": 5.0, "polar": 6.0, "gnomonic": 15.0,
         "orthographic": 6.0, "aitoff": 5.0, "mollweide": 5.0,
         "azeq": 5.0, "mercator": 5.0,
     },
@@ -305,30 +305,97 @@ PROJECTION_MAG_DEFAULTS = {
 
 PROJECTION_LABEL_LIMIT_DEFAULTS = {
     "A0": {
-        "stereo": 6.0, "polar": 6.0, "gnomonic": 6.0,
+        "stereo": 7.0, "polar": 6.0, "gnomonic": 15.0,
         "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
         "azeq": 3.0, "mercator": 3.0,
     },
     "A1": {
-        "stereo": 7.0, "polar": 7.0, "gnomonic": 7.0,
+        "stereo": 6.0, "polar": 7.0, "gnomonic": 9.0,
         "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
         "azeq": 5.0, "mercator": 5.0,
     },
     "A2": {
-        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "stereo": 10.0, "polar": 5.0, "gnomonic": 8.0,
         "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
         "azeq": 3.0, "mercator": 3.0,
     },
     "A3": {
-        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "stereo": 5.0, "polar": 4.0, "gnomonic": 8.0,
         "orthographic": 3.5, "aitoff": 3.5, "mollweide": 3.5,
         "azeq": 3.5, "mercator": 3.5,
     },
     "A4": {
-        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 8.0,
         "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
         "azeq": 3.0, "mercator": 3.0,
     },
+}
+
+PROJECTION_NGC_LABEL_LIMIT_DEFAULTS = {
+    "A0": {
+        "stereo": 6.0, "polar": 9.0, "gnomonic": 15.0,
+        "orthographic": 9.0, "aitoff": 8.0, "mollweide": 8.0,
+        "azeq": 8.0, "mercator": 8.0,
+    },
+    "A1": {
+        "stereo": 5.0, "polar": 8.0, "gnomonic": 10.0,
+        "orthographic": 8.0, "aitoff": 7.0, "mollweide": 7.0,
+        "azeq": 7.0, "mercator": 7.0,
+    },
+    "A2": {
+        "stereo": 5.0, "polar": 7.0, "gnomonic": 9.0,
+        "orthographic": 7.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
+    "A3": {
+        "stereo": 5.0, "polar": 6.0, "gnomonic": 8.0,
+        "orthographic": 6.0, "aitoff": 5.0, "mollweide": 5.0,
+        "azeq": 5.0, "mercator": 5.0,
+    },
+    "A4": {
+        "stereo": 5.0, "polar": 5.0, "gnomonic": 7.0,
+        "orthographic": 5.0, "aitoff": 4.5, "mollweide": 4.5,
+        "azeq": 4.5, "mercator": 4.5,
+    },
+}
+
+PROJECTION_NGC_MAG_DEFAULTS = {
+    "A0": {
+        "stereo": 8.0, "polar": 10.0, "gnomonic": 15.0,
+        "orthographic": 10.0, "aitoff": 9.0, "mollweide": 9.0,
+        "azeq": 9.0, "mercator": 9.0,
+    },
+    "A1": {
+        "stereo": 7.0, "polar": 9.0, "gnomonic": 11.0,
+        "orthographic": 9.0, "aitoff": 8.0, "mollweide": 8.0,
+        "azeq": 8.0, "mercator": 8.0,
+    },
+    "A2": {
+        "stereo": 7.0, "polar": 8.0, "gnomonic": 10.0,
+        "orthographic": 8.0, "aitoff": 7.0, "mollweide": 7.0,
+        "azeq": 7.0, "mercator": 7.0,
+    },
+    "A3": {
+        "stereo": 6.0, "polar": 7.0, "gnomonic": 9.0,
+        "orthographic": 7.0, "aitoff": 6.5, "mollweide": 6.5,
+        "azeq": 6.5, "mercator": 6.5,
+    },
+    "A4": {
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 8.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
+}
+
+PROJECTION_STAR_LABEL_MODE_DEFAULTS = {
+    "stereo": "bayer",
+    "polar": "priority",
+    "gnomonic": "priority",
+    "orthographic": "proper",
+    "aitoff": "proper",
+    "mollweide": "proper",
+    "azeq": "proper",
+    "mercator": "proper",
 }
 
 
@@ -356,3 +423,15 @@ def resolve_mag_default(page_size: str, projection_type: str) -> float:
 
 def resolve_label_limit_default(page_size: str, projection_type: str) -> float:
     return float(PROJECTION_LABEL_LIMIT_DEFAULTS[page_size][projection_type])
+
+
+def resolve_ngc_label_limit_default(page_size: str, projection_type: str) -> float:
+    return float(PROJECTION_NGC_LABEL_LIMIT_DEFAULTS[page_size][projection_type])
+
+
+def resolve_ngc_mag_default(page_size: str, projection_type: str) -> float:
+    return float(PROJECTION_NGC_MAG_DEFAULTS[page_size][projection_type])
+
+
+def resolve_star_label_mode_default(projection_type: str) -> str:
+    return str(PROJECTION_STAR_LABEL_MODE_DEFAULTS[projection_type])

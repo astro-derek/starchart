@@ -16,6 +16,7 @@ from starchart.presets import (
     render_defaults_for_page_size,
     resolve_label_limit_default,
     resolve_mag_default,
+    resolve_star_label_mode_default,
 )
 from starchart.terminal import configure_logging, console
 
@@ -60,9 +61,9 @@ CHART_PRESETS = {
         "24",
         "--fov",
         "10",
-        "--ngc_max",
+        "--ngc-max",
         "9",
-        "--show_hip",
+        "--show-hip",
     ],
     "ortho_north": [
         "--type",
@@ -71,7 +72,7 @@ CHART_PRESETS = {
         "0",
         "--dec",
         "90",
-        "-L",
+        "--no-labels",
     ],
     "ortho_equator": [
         "--type",
@@ -80,7 +81,7 @@ CHART_PRESETS = {
         "6",
         "--dec",
         "0",
-        "-L",
+        "--no-labels",
     ],
     "aitoff_full": [
         "--type",
@@ -89,8 +90,8 @@ CHART_PRESETS = {
         "12",
         "--dec",
         "0",
-        "-L",
-        "-N",
+        "--no-labels",
+        "--no-names",
     ],
     "mollweide_full": [
         "--type",
@@ -99,8 +100,8 @@ CHART_PRESETS = {
         "12",
         "--dec",
         "0",
-        "-L",
-        "-N",
+        "--no-labels",
+        "--no-names",
     ],
     "azeq_north": [
         "--type",
@@ -109,7 +110,7 @@ CHART_PRESETS = {
         "0",
         "--dec",
         "90",
-        "-L",
+        "--no-labels",
     ],
     "mercator_equatorial": [
         "--type",
@@ -118,8 +119,8 @@ CHART_PRESETS = {
         "12",
         "--dec",
         "0",
-        "-L",
-        "-N",
+        "--no-labels",
+        "--no-names",
     ],
 }
 
@@ -258,22 +259,24 @@ def build_command(
         str(scale_r),
         "--labelLimit",
         str(label_limit),
-        "--con_font_pt",
+        "--con-font-pt",
         str(defaults["con_font_pt"]),
-        "--bayer_font_pt",
+        "--bayer-font-pt",
         str(defaults["bayer_font_pt"]),
-        "--hip_font_pt",
+        "--hip-font-pt",
         str(defaults["hip_font_pt"]),
-        "--ngc_font_pt",
+        "--ngc-font-pt",
         str(defaults["ngc_font_pt"]),
-        "--figure_line_width",
+        "--figure-line-width",
         str(defaults["figure_line_width"]),
-        "--con_line_width",
+        "--con-line-width",
         str(defaults["con_line_width"]),
-        "--ecliptic_line_width",
+        "--ecliptic-line-width",
         str(defaults["ecliptic_line_width"]),
-        "--tick_width",
+        "--tick-width",
         str(defaults["tick_width"]),
+        "--star-label-mode",
+        resolve_star_label_mode_default(chart_type),
         "--common-names",
         "--galactic-equator",
         "--show-variables",
@@ -285,7 +288,7 @@ def build_command(
     if epoch is not None:
         command.extend(["--epoch", str(epoch)])
     if catalogue:
-        command.extend(["--catalogue", catalogue, "--catalog_format", catalog_format])
+        command.extend(["--catalogue", catalogue, "--catalog-format", catalog_format])
     return command
 
 

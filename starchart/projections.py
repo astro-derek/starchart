@@ -17,6 +17,7 @@ class ProjectionContext:
     factor: float
     fov: float = 5.0
     cmax: float | None = None
+    label_margin_px: float = 0.0
 
 
 def calc_cmax(base_ra: float, base_dec: float, base_fov: float) -> float:
@@ -47,8 +48,13 @@ SQUARE_PROJECTIONS = frozenset({"polar", "gnomonic", "orthographic", "azeq"})
 
 def build_projection_context(args) -> ProjectionContext:
     cmax = None
+    label_margin_px = 0.0
     if args.type == "gnomonic":
         cmax = calc_cmax(args.ra, args.dec, args.fov / 2)
+    if args.type in FULL_SKY_PROJECTIONS:
+        # Reserve an outer band for coordinate labels so they sit outside
+        # the projection grid/outline rather than overlapping it.
+        label_margin_px = max(18.0, float(getattr(args, "ngc_font", 16)) * 1.8)
     return ProjectionContext(
         projection_type=args.type,
         ra=args.ra,
@@ -58,6 +64,7 @@ def build_projection_context(args) -> ProjectionContext:
         factor=args.factor,
         fov=args.fov,
         cmax=cmax,
+        label_margin_px=label_margin_px,
     )
 
 
@@ -308,24 +315,41 @@ def transform_azeq(point: dict[str, float], context: ProjectionContext) -> None:
 
 def transform_aitoff(point: dict[str, float], context: ProjectionContext) -> None:
     """Aitoff: raw x ∈ [-2√2, 2√2], y ∈ [-√2, √2]. Fit to 2:1 canvas."""
-    # Scale so the horizontal extent 4√2 fills width*factor.
-    scale = (context.width * context.factor) / (4.0 * math.sqrt(2.0))
-    point["x"] = point["x"] * scale + (context.width * context.factor / 2)
-    point["y"] = point["y"] * scale + (context.height * context.factor / 2)
+    canvas_w = context.width * context.factor
+    canvas_h = context.height * context.factor
+    margin = context.label_margin_px
+    drawable_w = max(1.0, canvas_w - 2.0 * margin)
+    drawable_h = max(1.0, canvas_h - 2.0 * margin)
+    # Scale to fit both axes inside the drawable area.
+    scale = min(drawable_w / (4.0 * math.sqrt(2.0)), drawable_h / (2.0 * math.sqrt(2.0)))
+    point["x"] = point["x"] * scale + (canvas_w / 2.0)
+    point["y"] = point["y"] * scale + (canvas_h / 2.0)
 
 
 def transform_mollweide(point: dict[str, float], context: ProjectionContext) -> None:
     """Mollweide: raw x ∈ [-2, 2], y ∈ [-1, 1]. Fit to 2:1 canvas."""
-    scale = (context.width * context.factor) / 4.0
-    point["x"] = point["x"] * scale + (context.width * context.factor / 2)
-    point["y"] = point["y"] * scale + (context.height * context.factor / 2)
+    canvas_w = context.width * context.factor
+    canvas_h = context.height * context.factor
+    margin = context.label_margin_px
+    drawable_w = max(1.0, canvas_w - 2.0 * margin)
+    drawable_h = max(1.0, canvas_h - 2.0 * margin)
+    scale = min(drawable_w / 4.0, drawable_h / 2.0)
+    point["x"] = point["x"] * scale + (canvas_w / 2.0)
+    point["y"] = point["y"] * scale + (canvas_h / 2.0)
 
 
 def transform_mercator(point: dict[str, float], context: ProjectionContext) -> None:
     """Mercator: raw x ∈ [-π, π], y depends on dec clip. Fit x to canvas width."""
-    scale_x = (context.width * context.factor) / (2.0 * math.pi)
-    point["x"] = point["x"] * scale_x + (context.width * context.factor / 2)
-    point["y"] = point["y"] * scale_x + (context.height * context.factor / 2)
+    canvas_w = context.width * context.factor
+    canvas_h = context.height * context.factor
+    margin = context.label_margin_px
+    drawable_w = max(1.0, canvas_w - 2.0 * margin)
+    drawable_h = max(1.0, canvas_h - 2.0 * margin)
+    # Keep Mercator inside drawable area in both directions.
+    y_max = abs(-math.log(math.tan(math.pi / 4.0 + math.radians(75.0) / 2.0)))
+    scale = min(drawable_w / (2.0 * math.pi), drawable_h / (2.0 * y_max))
+    point["x"] = point["x"] * scale + (canvas_w / 2.0)
+    point["y"] = point["y"] * scale + (canvas_h / 2.0)
 
 
 def pixels_per_arcmin(context: ProjectionContext) -> float:

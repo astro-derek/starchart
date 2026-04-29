@@ -51,7 +51,7 @@ def test_parse_star_uses_catalog_name_when_labels_enabled() -> None:
         row, make_args(), make_fonts(), lambda value: value, lambda *_: {"x": 10, "y": 20}
     )
     assert star is not None
-    assert star.name == "Alp"
+    assert star.name == "\u03b1"
     assert star.con == "Ori"
     assert star.font == "star-font"
 
@@ -103,6 +103,62 @@ def test_parse_binary_star_uses_tyc_when_hip_missing() -> None:
     assert star is not None
     assert star.name == "1234-567"
     assert star.font == "hip-font"
+
+
+def test_parse_star_bayer_mode_overrides_proper_name() -> None:
+    row = [""] * 15
+    row[0] = "1234-567"
+    row[1] = "27989"
+    row[3] = "Alp Ori"
+    row[6] = "5"
+    row[7] = "0"
+    row[8] = "0"
+    row[9] = "+"
+    row[10] = "10"
+    row[11] = "0"
+    row[12] = "0"
+    row[13] = "2.5"
+    row[14] = "999"
+
+    args = make_args(star_label_mode="bayer", proper_name_lookup={"27989": "Betelgeuse"})
+    star = parse_star(
+        row,
+        args,
+        make_fonts(),
+        lambda value: value,
+        lambda *_: {"x": 10, "y": 20},
+    )
+
+    assert star is not None
+    assert star.name == "\u03b1"
+
+
+def test_parse_star_flamsteed_mode_returns_number_only() -> None:
+    row = [""] * 15
+    row[0] = "1234-567"
+    row[1] = "27989"
+    row[3] = "58Alp Ori"
+    row[6] = "5"
+    row[7] = "0"
+    row[8] = "0"
+    row[9] = "+"
+    row[10] = "10"
+    row[11] = "0"
+    row[12] = "0"
+    row[13] = "2.5"
+    row[14] = "999"
+
+    args = make_args(star_label_mode="flamsteed", proper_name_lookup={"27989": "Betelgeuse"})
+    star = parse_star(
+        row,
+        args,
+        make_fonts(),
+        lambda value: value,
+        lambda *_: {"x": 10, "y": 20},
+    )
+
+    assert star is not None
+    assert star.name == "58"
 
 
 def test_get_point_returns_none_when_transformed_point_is_off_canvas() -> None:

@@ -22,10 +22,12 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.height == 16.54
     assert args.factor == 2.0
     assert args.scaleR == 1.5
-    assert args.labelLimit == 4.0
+    assert args.labelLimit == 5.0
+    assert args.ngc_label_limit == 5.0
     assert args.con_font == 83
-    assert args.bayer_font == 38
-    assert args.mag == 7.0
+    assert args.bayer_font == 31
+    assert args.mag == 6.0
+    assert args.ngc_max == 6.0
     assert args.catalogue.endswith("/data/tyc_catalog.dat")
     assert args.theme == "paper"
 
@@ -41,7 +43,7 @@ def test_parse_chart_args_keeps_explicit_overrides_over_page_defaults() -> None:
     assert args.width == 10.0
     assert args.height == 23.39
     assert args.bayer_font == 99
-    assert args.scaleR == 1.0
+    assert args.scaleR == 1.5
 
 
 def test_parse_chart_args_converts_point_size_fonts_using_dpi() -> None:
@@ -58,7 +60,7 @@ def test_parse_chart_args_applies_projection_aware_mag_defaults_for_page_size() 
     stereo = parse_chart_args(["--page-size", "A3", "--type", "stereo"])
     polar = parse_chart_args(["--page-size", "A3", "--type", "polar"])
     gnomonic = parse_chart_args(["--page-size", "A3", "--type", "gnomonic"])
-    assert stereo.mag == 7.0
+    assert stereo.mag == 6.0
     assert polar.mag == 7.0
     assert gnomonic.mag == 15.0
 
@@ -67,10 +69,10 @@ def test_parse_chart_args_applies_projection_aware_label_limits_for_page_size() 
     stereo = parse_chart_args(["--page-size", "A2", "--type", "stereo"])
     polar = parse_chart_args(["--page-size", "A2", "--type", "polar"])
     gnomonic = parse_chart_args(["--page-size", "A2", "--type", "gnomonic"])
-    assert stereo.labelLimit == 4.0
-    assert polar.labelLimit == 4.0
-    assert gnomonic.labelLimit == 6.0
-    assert stereo.mag == 8.0
+    assert stereo.labelLimit == 10.0
+    assert polar.labelLimit == 5.0
+    assert gnomonic.labelLimit == 8.0
+    assert stereo.mag == 7.0
     assert polar.mag == 8.0
 
 
@@ -78,24 +80,62 @@ def test_parse_chart_args_applies_reviewed_large_format_stereo_defaults() -> Non
     a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
     a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
 
-    assert a1.factor == 1.0
-    assert a1.scaleR == 1.0
-    assert a1.labelLimit == 7.0
-    assert a1.mag == 10.0
+    assert a1.factor == 2.0
+    assert a1.scaleR == 1.5
+    assert a1.labelLimit == 6.0
+    assert a1.mag == 7.0
     assert a1.con_font == 112
     assert a1.bayer_font == 38
 
-    assert a0.factor == 1.0
-    assert a0.scaleR == 1.0
-    assert a0.labelLimit == 6.0
-    assert a0.mag == 14.0
+    assert a0.factor == 2.0
+    assert a0.scaleR == 1.5
+    assert a0.labelLimit == 7.0
+    assert a0.mag == 7.0
     assert a0.con_font == 133
-    assert a0.bayer_font == 50
+    assert a0.bayer_font == 38
 
 
 def test_parse_chart_args_keeps_explicit_label_limit_over_projection_page_default() -> None:
     args = parse_chart_args(["--page-size", "A2", "--type", "stereo", "--labelLimit", "3.5"])
     assert args.labelLimit == 3.5
+
+
+def test_parse_chart_args_applies_projection_aware_ngc_label_limit_defaults() -> None:
+    a4 = parse_chart_args(["--page-size", "A4", "--type", "stereo"])
+    a3 = parse_chart_args(["--page-size", "A3", "--type", "stereo"])
+    a2 = parse_chart_args(["--page-size", "A2", "--type", "stereo"])
+    a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
+    a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
+
+    assert a4.ngc_label_limit == 5.0
+    assert a3.ngc_label_limit == 5.0
+    assert a2.ngc_label_limit == 5.0
+    assert a1.ngc_label_limit == 5.0
+    assert a0.ngc_label_limit == 6.0
+
+
+def test_parse_chart_args_applies_projection_aware_ngc_mag_defaults() -> None:
+    a4 = parse_chart_args(["--page-size", "A4", "--type", "stereo"])
+    a3 = parse_chart_args(["--page-size", "A3", "--type", "stereo"])
+    a2 = parse_chart_args(["--page-size", "A2", "--type", "stereo"])
+    a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
+    a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
+
+    assert a4.ngc_max == 6.0
+    assert a3.ngc_max == 6.0
+    assert a2.ngc_max == 7.0
+    assert a1.ngc_max == 7.0
+    assert a0.ngc_max == 8.0
+
+
+def test_parse_chart_args_keeps_explicit_ngc_mag_over_page_default() -> None:
+    args = parse_chart_args(["--page-size", "A4", "--ngc-max", "8.5"])
+    assert args.ngc_max == 8.5
+
+
+def test_parse_chart_args_keeps_explicit_ngc_label_limit_over_page_default() -> None:
+    args = parse_chart_args(["--page-size", "A4", "--ngc-label-limit", "6.5"])
+    assert args.ngc_label_limit == 6.5
 
 
 def test_parse_chart_args_keeps_explicit_mag_over_projection_page_default() -> None:
@@ -126,3 +166,22 @@ def test_parse_chart_args_uses_2026_epoch_by_default() -> None:
 def test_parse_chart_args_keeps_explicit_catalogue_over_page_size_default() -> None:
     args = parse_chart_args(["--page-size", "A0", "--catalogue", "data/tycho2_abbr_new2.dat"])
     assert args.catalogue.endswith("/data/tycho2_abbr_new2.dat")
+
+
+def test_parse_chart_args_star_label_mode_defaults_to_priority() -> None:
+    args = parse_chart_args([])
+    assert args.star_label_mode == "priority"
+
+
+def test_parse_chart_args_star_label_mode_accepts_proper() -> None:
+    args = parse_chart_args(["--star-label-mode", "proper"])
+    assert args.star_label_mode == "proper"
+
+
+def test_parse_chart_args_star_label_mode_accepts_specific_systems() -> None:
+    assert parse_chart_args(["--star-label-mode", "bayer"]).star_label_mode == "bayer"
+    assert parse_chart_args(["--star-label-mode", "flamsteed"]).star_label_mode == "flamsteed"
+    assert parse_chart_args(["--star-label-mode", "hipparchos"]).star_label_mode == "hipparchos"
+    assert parse_chart_args(["--star-label-mode", "tycho"]).star_label_mode == "tycho"
+    assert parse_chart_args(["--star-label-mode", "none"]).star_label_mode == "none"
+

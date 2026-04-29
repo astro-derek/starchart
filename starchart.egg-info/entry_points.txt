@@ -1,0 +1,2 @@
+[console_scripts]
+starchart = starchart.app:main

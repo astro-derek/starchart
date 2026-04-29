@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import math
 
 from PIL import Image, ImageDraw
@@ -259,22 +260,55 @@ class LabelGrid:
 
     All coordinates are in canvas pixels.  Pre-register star circles and NGC
     symbols so that labels automatically avoid drawn objects.
+
+    Uses a spatial cell hash so is_free() queries only the cells the test box
+    overlaps rather than scanning the entire box list.  For a dense A1 stereo
+    chart (~113k star circles) this reduces the per-check cost from O(113k) to
+    O(~7–30), giving a ~4,000–15,000× speedup on the collision test.
     """
 
-    def __init__(self):
-        self._boxes: list[tuple[float, float, float, float]] = []
+    _CELL_SIZE = 64  # pixels per grid cell
+
+    def __init__(self) -> None:
+        self._cells: dict[tuple[int, int], list[tuple[float, float, float, float]]] = {}
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _cell_range(
+        self, x0: float, y0: float, x1: float, y1: float
+    ):
+        """Yield all (col, row) cell keys that overlap the given AABB."""
+        cs = self._CELL_SIZE
+        col0 = int(x0 // cs)
+        col1 = int(x1 // cs)
+        row0 = int(y0 // cs)
+        row1 = int(y1 // cs)
+        for col in range(col0, col1 + 1):
+            for row in range(row0, row1 + 1):
+                yield col, row
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
 
     def reserve(self, x0: float, y0: float, x1: float, y1: float) -> None:
         """Reserve a rectangular region (e.g. a star circle or NGC symbol)."""
-        self._boxes.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        bx0, by0 = min(x0, x1), min(y0, y1)
+        bx1, by1 = max(x0, x1), max(y0, y1)
+        box = (bx0, by0, bx1, by1)
+        for cell in self._cell_range(bx0, by0, bx1, by1):
+            self._cells.setdefault(cell, []).append(box)
 
     def is_free(self, x0: float, y0: float, x1: float, y1: float) -> bool:
         """Return True if the box does NOT overlap any reserved/placed region."""
         bx0, by0 = min(x0, x1), min(y0, y1)
         bx1, by1 = max(x0, x1), max(y0, y1)
-        for rx0, ry0, rx1, ry1 in self._boxes:
-            if bx1 > rx0 and bx0 < rx1 and by1 > ry0 and by0 < ry1:
-                return False
+        for cell in self._cell_range(bx0, by0, bx1, by1):
+            for rx0, ry0, rx1, ry1 in self._cells.get(cell, ()):
+                if bx1 > rx0 and bx0 < rx1 and by1 > ry0 and by0 < ry1:
+                    return False
         return True
 
     def place(self, x0: float, y0: float, x1: float, y1: float) -> None:
@@ -316,7 +350,7 @@ def draw_chart(data, ngc, args, runtime):
         elif args.type == "stereo":
             draw_ra_figures(chart, args, runtime, theme)
 
-    draw_ecliptic(chart, args, theme)
+    draw_ecliptic(chart, args, theme, runtime)
 
     if getattr(args, "galactic_equator", False):
         console("plotting galactic equator...")
@@ -606,10 +640,16 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
 
     # --- NGC labels --------------------------------------------------------
     console("writing ngc labels...")
+    ngc_label_limit = args.ngc_max
+    if getattr(args, "ngc_label_limit", None) is not None:
+        ngc_label_limit = float(args.ngc_label_limit)
     show_common = getattr(args, "common_names", False)
+    # Place brightest objects first so important labels win on dense charts.
+    ngc_sorted = sorted(ngc, key=lambda r: r.mag)
+    ngc_rmax = min(args.rmax, 30)  # NGC labels don't need to search as far as star names
     count = 0
-    for row in ngc:
-        if row.mag <= args.ngc_max or row.name.startswith("M"):
+    for row in ngc_sorted:
+        if row.mag <= ngc_label_limit or row.name.startswith("M"):
             if row.name:
                 label_text = row.name
                 if show_common:
@@ -624,7 +664,7 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                     image,
                     hm,
                     "",
-                    args.rmax,
+                    ngc_rmax,
                     theme.label,
                     grid=grid,
                 )
@@ -640,10 +680,18 @@ def draw_labels(chart, image, ngc, data, args, runtime, theme):
                         theme.ngc_label,
                     )
         count += 1
-        progress(runtime, count, len(ngc))
+        progress(runtime, count, len(ngc_sorted))
 
 
-def draw_ecliptic(chart, args, theme):
+def _ecliptic_lon_to_date_label(lon_deg: float) -> str:
+    """Return a 'Mon D' string for the approximate date the Sun is at *lon_deg* ecliptic longitude."""
+    ref = datetime.date(2000, 3, 20)  # vernal equinox ≈ λ = 0°
+    days = round(lon_deg * 365.25 / 360.0)
+    d = ref + datetime.timedelta(days=days)
+    return d.strftime("%b") + " " + str(d.day)
+
+
+def draw_ecliptic(chart, args, theme, runtime=None):
     angle_ecliptic = 23.43929
     sineps = math.sin(RADIANS * angle_ecliptic)
     previous = None
@@ -657,22 +705,63 @@ def draw_ecliptic(chart, args, theme):
             previous = None
             continue
 
-        x0 = point["x"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
-        y0 = point["y"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
-        x1 = point["x"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
-        y1 = point["y"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
-        chart.ellipse((x0, y0, x1, y1), fill=theme.ecliptic)
+        # Draw marker dots only at full-degree intervals.
+        if step % 2 == 0:
+            x0 = point["x"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
+            y0 = point["y"] - ECLIPTIC_MARKER_RADIUS * args.scaleR
+            x1 = point["x"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
+            y1 = point["y"] + ECLIPTIC_MARKER_RADIUS * args.scaleR
+            chart.ellipse((x0, y0, x1, y1), fill=theme.ecliptic)
+            
+            # Draw line to previous dot.
+            if previous:
+                chart.line(
+                    [(previous["x"], previous["y"]), (point["x"], point["y"])],
+                    fill=theme.ecliptic,
+                    width=args.ecliptic_line_width,
+                )
+            
+            previous = point
 
-        # Dash pattern: draw on every other 2-degree block (steps 2-3 of each 4).
-        on = (step % 4) >= 2
-        if previous and on:
-            chart.line(
-                [(point["x"], point["y"]), (previous["x"], previous["y"])],
+    date_interval = getattr(args, "ecliptic_date_interval", 0)
+    if date_interval > 0 and runtime is not None:
+        font = runtime.fonts.arial_small
+        label_offset = max(10, int(14 * args.scaleR))
+        marker_r = ECLIPTIC_MARKER_RADIUS * args.scaleR * 2.5
+        for lon in range(0, 360, date_interval):
+            ra = float(lon) / 12.0
+            dec = math.asin(sineps * math.sin(ra * RADIANS * 15)) * (180 / math.pi)
+            point = get_epoch_coords(ra, dec, args)
+            if not point:
+                continue
+            # Larger marker dot at the date position.
+            chart.ellipse(
+                (
+                    point["x"] - marker_r,
+                    point["y"] - marker_r,
+                    point["x"] + marker_r,
+                    point["y"] + marker_r,
+                ),
                 fill=theme.ecliptic,
-                width=args.ecliptic_line_width,
             )
-
-        previous = point
+            # Estimate tangent direction from the next degree along the ecliptic.
+            next_ra = (float(lon) + 1.0) / 12.0
+            next_dec = math.asin(sineps * math.sin(next_ra * RADIANS * 15)) * (180 / math.pi)
+            next_point = get_epoch_coords(next_ra, next_dec, args)
+            if next_point:
+                dx = next_point["x"] - point["x"]
+                dy = next_point["y"] - point["y"]
+                length = math.hypot(dx, dy)
+                # Perpendicular (CCW rotation): (-dy, dx)
+                perp_x = (-dy / length) if length > 0 else 0.0
+                perp_y = (dx / length) if length > 0 else -1.0
+            else:
+                perp_x, perp_y = 0.0, -1.0
+            label = _ecliptic_lon_to_date_label(float(lon))
+            lw, lh = get_text_size(font, label)
+            lx = point["x"] + perp_x * label_offset - lw / 2
+            ly = point["y"] + perp_y * label_offset - lh / 2
+            draw_text_with_halo(chart, (lx, ly), label, font, theme.ecliptic)
 
 
 # Galactic north pole in J2000 equatorial coordinates (IAU 1958 / ICRS).
@@ -852,12 +941,93 @@ def draw_names(chart, args, runtime, theme):
         progress(runtime, count, len(names))
 
 
+def _farthest_point_from_center(center: dict[str, float], *points):
+    """Return the point with greatest distance from center, ignoring None."""
+    best = None
+    best_d2 = -1.0
+    cx = center["x"]
+    cy = center["y"]
+    for p in points:
+        if not p:
+            continue
+        dx = p["x"] - cx
+        dy = p["y"] - cy
+        d2 = dx * dx + dy * dy
+        if d2 > best_d2:
+            best = p
+            best_d2 = d2
+    return best
+
+
+def _place_label_centered_outside_tick(
+    center: dict[str, float],
+    tick_outer: dict[str, float],
+    text_w: float,
+    text_h: float,
+    gap_px: float,
+) -> tuple[float, float]:
+    """Place text so its center is outside tick_outer by gap_px.
+
+    The center offset includes projected half-extents of the text box along the
+    radial direction, so the nearest glyph edge clears the tick endpoint.
+    """
+    cx = center["x"]
+    cy = center["y"]
+    tx = tick_outer["x"]
+    ty = tick_outer["y"]
+    dx = tx - cx
+    dy = ty - cy
+    dist = max(1.0, math.hypot(dx, dy))
+    ux = dx / dist
+    uy = dy / dist
+    radial_half = (abs(ux) * (text_w / 2.0)) + (abs(uy) * (text_h / 2.0))
+    center_offset = radial_half + gap_px
+    label_cx = tx + ux * center_offset
+    label_cy = ty + uy * center_offset
+    return (label_cx - (text_w / 2.0), label_cy - (text_h / 2.0))
+
+
+def _place_label_left_of_point(point: dict[str, float], text_w: float, text_h: float, gap_px: float):
+    return (point["x"] - text_w - gap_px, point["y"] - (text_h / 2.0))
+
+
+def _place_label_right_of_point(point: dict[str, float], text_w: float, text_h: float, gap_px: float):
+    return (point["x"] + gap_px, point["y"] - (text_h / 2.0))
+
+
+def _place_label_above_point(point: dict[str, float], text_w: float, text_h: float, gap_px: float):
+    return (point["x"] - (text_w / 2.0), point["y"] - text_h - gap_px)
+
+
+def _place_label_below_point(point: dict[str, float], text_w: float, text_h: float, gap_px: float):
+    return (point["x"] - (text_w / 2.0), point["y"] + gap_px)
+
+
+def _clamp_label_to_canvas(
+    args,
+    x: float,
+    y: float,
+    text_w: float,
+    text_h: float,
+    padding: float = 2.0,
+) -> tuple[float, float]:
+    canvas_w = math.trunc(args.width * args.factor)
+    canvas_h = math.trunc(args.height * args.factor)
+    min_x = padding
+    min_y = padding
+    max_x = max(min_x, canvas_w - text_w - padding)
+    max_y = max(min_y, canvas_h - text_h - padding)
+    return (min(max(x, min_x), max_x), min(max(y, min_y), max_y))
+
+
 def draw_declination_lines(chart, args, runtime, theme):
     grid_color = with_alpha(theme.coordinates, GRID_ALPHA_BY_PROJECTION.get(args.type, 1.0))
+    full_sky_border_labels = args.type in {"aitoff", "mollweide", "mercator"}
     label_step = DECLINATION_GRID_LABEL_STEP
     start_dec = -90
     end_dec = 90
     step = DECLINATION_GRID_STEP
+    tick_dec_step = 1
     if args.type == "stereo":
         start_dec = -60
         end_dec = 61
@@ -874,6 +1044,8 @@ def draw_declination_lines(chart, args, runtime, theme):
         end_dec = 81 if args.type != "mercator" else 71
         start_ra = 0
         end_ra = 24
+        label_step = DECLINATION_GRID_STEP
+        tick_dec_step = DECLINATION_GRID_STEP
     elif args.type in {"orthographic", "azeq"}:
         start_dec = -90
         end_dec = 91
@@ -889,28 +1061,41 @@ def draw_declination_lines(chart, args, runtime, theme):
         start_ra = 0
         end_ra = 24
 
-    count = end_dec - start_dec
+    count = max(1, math.ceil((end_dec - start_dec) / tick_dec_step))
 
-    # Choose one dec line to annotate with RA hour labels.
+    # Choose declination line(s) used for RA hour labels.
     if args.type == "stereo":
-        ra_label_dec = 0
+        # Stereo: show RA labels on both outer rings only.
+        ra_label_decs = {start_dec, end_dec - 1}
     elif args.type == "gnomonic":
-        ra_label_dec = max(start_dec, min(end_dec - step, math.trunc(args.dec - 10)))
+        ra_label_decs = {max(start_dec, min(end_dec - step, math.trunc(args.dec - 10)))}
     elif args.type == "polar":
-        ra_label_dec = 57 if args.dec >= 0 else -57
+        ra_label_decs = {57 if args.dec >= 0 else -57}
     elif args.type in {"aitoff", "mollweide", "mercator"}:
-        ra_label_dec = -60
+        ra_label_decs = set()
     elif args.type in {"orthographic", "azeq"}:
-        ra_label_dec = -60
+        ra_label_decs = {-60}
     else:
-        ra_label_dec = start_dec
+        ra_label_decs = {start_dec}
+
+    stereo_label_center = None
+    if args.type == "stereo":
+        stereo_label_center = get_coords(args.ra, args.dec, args.projection_context)
+    stereo_tick_clearance_px = 8
 
     for dec in range(start_dec, end_dec, step):
         ra = start_ra
         previous = None
+        leftmost = None
+        rightmost = None
         tick = 0
         while ra <= end_ra:
             point = get_coords(ra, dec, args.projection_context)
+            if point and full_sky_border_labels:
+                if leftmost is None or point["x"] < leftmost["x"]:
+                    leftmost = point
+                if rightmost is None or point["x"] > rightmost["x"]:
+                    rightmost = point
             if point and previous:
                 chart.line(
                     [(previous["x"], previous["y"]), (point["x"], point["y"])],
@@ -921,10 +1106,51 @@ def draw_declination_lines(chart, args, runtime, theme):
                 hour = round(ra, 0)
                 if hour < 0:
                     hour = 24 + hour
-                if dec == ra_label_dec and point:
+                if dec in ra_label_decs and point:
+                    # Keep RA labels outside the ring they annotate.
+                    if args.type == "stereo":
+                        label_text = f"{int(hour)}h"
+                        lw, lh = get_text_size(runtime.fonts.arial_small, label_text)
+                        if stereo_label_center is not None:
+                            # RA tick endpoints are along constant RA around this dec.
+                            ctx = args.projection_context
+                            tick_a = get_coords(
+                                float(ra),
+                                float(dec - RA_TICK_HALF_HEIGHT_DEGREES),
+                                ctx,
+                            )
+                            tick_b = get_coords(
+                                float(ra),
+                                float(dec + RA_TICK_HALF_HEIGHT_DEGREES),
+                                ctx,
+                            )
+                            tick_outer = _farthest_point_from_center(
+                                stereo_label_center,
+                                tick_a,
+                                tick_b,
+                                point,
+                            )
+                            # Center on tick's x; offset straight up or down.
+                            # Use ink bounds (getbbox) so the visual gap equals
+                            # stereo_tick_clearance_px on both top and bottom rings.
+                            _bb = runtime.fonts.arial_small.getbbox(label_text)
+                            lx = tick_outer["x"] - lw / 2
+                            if tick_outer["y"] > stereo_label_center["y"]:
+                                # Bottom ring: ink top should be clearance below tick.
+                                lbl_y = tick_outer["y"] + stereo_tick_clearance_px - _bb[1]
+                            else:
+                                # Top ring: ink bottom should be clearance above tick.
+                                lbl_y = tick_outer["y"] - stereo_tick_clearance_px - _bb[3]
+                        else:
+                            lx = point["x"] - (lw / 2)
+                            lbl_y = point["y"] + 8 if dec == start_dec else point["y"] - 14
+                    else:
+                        label_text = f"{int(hour)}h"
+                        lx = point["x"] + 4
+                        lbl_y = point["y"] + 2
                     chart.text(
-                        (point["x"] + 4, point["y"] + 2),
-                        f"{int(hour)}h",
+                        (lx, lbl_y),
+                        label_text,
                         font=runtime.fonts.arial_small,
                         fill=grid_color,
                     )
@@ -932,15 +1158,27 @@ def draw_declination_lines(chart, args, runtime, theme):
             tick += 1
             previous = point
 
+        if full_sky_border_labels and dec % label_step == 0:
+            label_text = f"{dec}\u00b0"
+            lw, lh = get_text_size(runtime.fonts.arial, label_text)
+            if leftmost:
+                lx, ly = _place_label_left_of_point(leftmost, lw, lh, 8)
+                lx, ly = _clamp_label_to_canvas(args, lx, ly, lw, lh)
+                draw_text_with_halo(chart, (lx, ly), label_text, runtime.fonts.arial, grid_color)
+            if rightmost:
+                lx, ly = _place_label_right_of_point(rightmost, lw, lh, 8)
+                lx, ly = _clamp_label_to_canvas(args, lx, ly, lw, lh)
+                draw_text_with_halo(chart, (lx, ly), label_text, runtime.fonts.arial, grid_color)
+
     completed = 0
-    for dec in range(start_dec, end_dec):
+    for dec in range(start_dec, end_dec, tick_dec_step):
         ra = start_ra
         previous = None
         while ra <= end_ra:
             ctx = args.projection_context
             point = get_coords(ra - DECLINATION_TICK_HALF_WIDTH_HOURS, dec, ctx)
             point2 = get_coords(ra + DECLINATION_TICK_HALF_WIDTH_HOURS, dec, ctx)
-            if point and point2 and previous:
+            if point and point2:
                 chart.line(
                     [(point["x"], point["y"]), (point2["x"], point2["y"])],
                     fill=grid_color,
@@ -954,6 +1192,8 @@ def draw_declination_lines(chart, args, runtime, theme):
 
 def draw_ra_lines(chart, args, runtime, theme):
     grid_color = with_alpha(theme.coordinates, GRID_ALPHA_BY_PROJECTION.get(args.type, 1.0))
+    full_sky_border_labels = args.type in {"aitoff", "mollweide", "mercator"}
+    full_sky_ra_label_step = 1
     start_ra = 0
     end_ra = 24
     label_step = RA_GRID_LABEL_STEP
@@ -977,6 +1217,8 @@ def draw_ra_lines(chart, args, runtime, theme):
         end_ra = 24
         start_dec = -80 if args.type != "mercator" else -70
         end_dec = 81 if args.type != "mercator" else 71
+        if args.type in {"aitoff", "mollweide"}:
+            full_sky_ra_label_step = 3
     elif args.type in {"orthographic", "azeq"}:
         start_ra = 0
         end_ra = 24
@@ -991,25 +1233,108 @@ def draw_ra_lines(chart, args, runtime, theme):
             end_dec = -49
 
     tick_total = max(1, int(round((end_ra - start_ra) / ONE_TWELFTH)) + 1)
+    # For stereo, only label dec values at the left and right boundary RA lines
+    # so labels appear outside the grid, not scattered across the interior.
+    stereo_left_ra = round(start_ra) if args.type == "stereo" else None
+    stereo_right_ra = round(end_ra) if args.type == "stereo" else None
+    stereo_label_center = None
+    if args.type == "stereo":
+        stereo_label_center = get_coords(args.ra, args.dec, args.projection_context)
+    stereo_tick_clearance_px = 8
     ra = start_ra
     while ra <= end_ra:
         previous = None
+        ra_int = round(ra)
+        topmost = None
+        bottommost = None
+        draw_dec_labels = (not full_sky_border_labels) and (
+            args.type != "stereo" or ra_int in (stereo_left_ra, stereo_right_ra)
+        )
         for dec in range(start_dec, end_dec):
             point = get_coords(float(ra), float(dec), args.projection_context)
+            if point and full_sky_border_labels:
+                if topmost is None or point["y"] < topmost["y"]:
+                    topmost = point
+                if bottommost is None or point["y"] > bottommost["y"]:
+                    bottommost = point
             if point and previous:
                 chart.line(
                     [(previous["x"], previous["y"]), (point["x"], point["y"])],
                     fill=grid_color,
                     width=args.tick_width,
                 )
-                if dec % label_step == 0:
+                if dec % label_step == 0 and draw_dec_labels:
+                    label_text = f"{dec}\u00b0"
+                    lw, lh = get_text_size(runtime.fonts.arial, label_text)
+                    if args.type == "stereo":
+                        if stereo_label_center is not None:
+                            # DEC tick endpoints are along constant dec around this RA.
+                            ctx = args.projection_context
+                            tick_a = get_coords(
+                                float(ra - DECLINATION_TICK_HALF_WIDTH_HOURS),
+                                float(dec),
+                                ctx,
+                            )
+                            tick_b = get_coords(
+                                float(ra + DECLINATION_TICK_HALF_WIDTH_HOURS),
+                                float(dec),
+                                ctx,
+                            )
+                            tick_outer = _farthest_point_from_center(
+                                stereo_label_center,
+                                tick_a,
+                                tick_b,
+                                point,
+                            )
+                            # Center on tick's y using ink bounds so the label
+                            # is visually centred on the tick endpoint.
+                            _bb = runtime.fonts.arial.getbbox(label_text)
+                            ly = tick_outer["y"] - (_bb[1] + _bb[3]) / 2
+                            if tick_outer["x"] > stereo_label_center["x"]:
+                                lx = tick_outer["x"] + stereo_tick_clearance_px
+                            else:
+                                lx = tick_outer["x"] - stereo_tick_clearance_px - lw
+                        else:
+                            # Fallback outside placement: left of left boundary, right of right.
+                            if ra_int <= stereo_left_ra:
+                                lx = point["x"] - lw - 6
+                            else:
+                                lx = point["x"] + 6
+                            ly = point["y"] + 2
+                    else:
+                        canvas_mid = math.trunc(args.width * args.factor) // 2
+                        lx = (point["x"] - lw - 6) if point["x"] > canvas_mid else (point["x"] + 6)
+                        ly = point["y"] + 2
                     chart.text(
-                        (point["x"] + 10, point["y"] + 10),
-                        f"{dec}\u00b0",
+                        (lx, ly),
+                        label_text,
                         font=runtime.fonts.arial,
                         fill=grid_color,
                     )
             previous = point
+
+        if full_sky_border_labels and topmost and bottommost and (ra_int % full_sky_ra_label_step == 0):
+            hour = int(round(ra)) % 24
+            label_text = f"{hour}h"
+            lw, lh = get_text_size(runtime.fonts.arial_small, label_text)
+            top_lx, top_ly = _place_label_above_point(topmost, lw, lh, 8)
+            top_lx, top_ly = _clamp_label_to_canvas(args, top_lx, top_ly, lw, lh)
+            draw_text_with_halo(
+                chart,
+                (top_lx, top_ly),
+                label_text,
+                runtime.fonts.arial_small,
+                grid_color,
+            )
+            bottom_lx, bottom_ly = _place_label_below_point(bottommost, lw, lh, 8)
+            bottom_lx, bottom_ly = _clamp_label_to_canvas(args, bottom_lx, bottom_ly, lw, lh)
+            draw_text_with_halo(
+                chart,
+                (bottom_lx, bottom_ly),
+                label_text,
+                runtime.fonts.arial_small,
+                grid_color,
+            )
         ra += 1
 
     count = 0

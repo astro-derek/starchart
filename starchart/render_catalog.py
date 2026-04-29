@@ -32,11 +32,14 @@ from starchart.catalog import (
     iter_runtime_records,
     iter_text_catalog_rows,
     parse_tyc_main_id,
+    row_to_equatorial_tycho2,
     runtime_catalog_path,
     tycho2_bv,
+    tycho2_hip,
     tycho2_vmag,
 )
 from starchart.models import RenderObject, ScreenPoint
+from starchart.naming import parse_designation_fields
 
 
 @dataclass(frozen=True)
@@ -127,20 +130,34 @@ def parse_binary_star(record, args, fonts: CatalogFonts, fix_name, get_coords, d
     constellation = ""
     font = fonts.star_label
     raw_name = decode_binary_text(name)
-    if args.labels and raw_name:
-        constellation = raw_name[-3:]
-        label_name = fix_name(raw_name[:-3]).strip()
-
     hip_value = decode_binary_text(hip)
     tyc_value = decode_binary_text(tyc)
-    if (
-        args.show_hip
-        and label_name == ""
-        and args.labelLimit is not None
-        and mag <= args.labelLimit
-    ):
-        label_name = hip_value or tyc_value
-        font = fonts.hip_label
+
+    if args.labels:
+        proper_name_lookup = getattr(args, "proper_name_lookup", {})
+        tyc_proper_name_lookup = getattr(args, "tyc_proper_name_lookup", {})
+        star_label_mode = getattr(args, "star_label_mode", "priority")
+        proper_name = proper_name_lookup.get(hip_value, "") if hip_value else ""
+        if not proper_name and tyc_value:
+            proper_name = tyc_proper_name_lookup.get(tyc_value, "")
+
+        if raw_name:
+            constellation = raw_name[-3:]
+            bayer_label, flamsteed_label = parse_designation_fields(raw_name)
+        else:
+            bayer_label = ""
+            flamsteed_label = ""
+
+        label_name = select_star_label(
+            star_label_mode,
+            proper_name,
+            bayer_label,
+            flamsteed_label,
+            hip_value,
+            tyc_value,
+        )
+        if is_identifier_label(label_name, hip_value, tyc_value):
+            font = fonts.hip_label
 
     is_double = _is_known_double(hip_value, doubles_set)
     is_variable = _is_known_variable(hip_value, getattr(args, "variables_set", None))
@@ -177,18 +194,31 @@ def parse_star(row, args, fonts: CatalogFonts, fix_name, get_coords, doubles_set
     label_name = ""
     font = fonts.star_label
     constellation = ""
+
+    hip_value = row[HIP]
     if args.labels:
+        proper_name_lookup = getattr(args, "proper_name_lookup", {})
+        star_label_mode = getattr(args, "star_label_mode", "priority")
+        hip_str = hip_value.strip() if hip_value else ""
+        proper_name = proper_name_lookup.get(hip_str, "") if hip_str else ""
+
         if identifier is not None:
             identifier = identifier.strip()
             constellation = identifier[-3:]
-            label_name = fix_name(identifier[:-3]).strip()
-        if (
-            args.show_hip
-            and label_name == ""
-            and args.labelLimit is not None
-            and mag <= args.labelLimit
-        ):
-            label_name = row[HIP].strip() or row[TYC].strip()
+            bayer_label, flamsteed_label = parse_designation_fields(identifier)
+        else:
+            bayer_label = ""
+            flamsteed_label = ""
+
+        label_name = select_star_label(
+            star_label_mode,
+            proper_name,
+            bayer_label,
+            flamsteed_label,
+            row[HIP].strip(),
+            row[TYC].strip(),
+        )
+        if is_identifier_label(label_name, row[HIP].strip(), row[TYC].strip()):
             font = fonts.hip_label
 
     hip_value = row[HIP]
@@ -213,8 +243,7 @@ def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords, doub
     if mag > args.mag:
         return None
 
-    ra = parse_float(get_row_value(row, TYC2_RA_DEG), default=0.0) / 15.0
-    dec = parse_float(get_row_value(row, TYC2_DEC_DEG), default=0.0)
+    ra, dec = row_to_equatorial_tycho2(row)
     pm_ra = parse_float(get_row_value(row, TYC2_PM_RA), default=0.0)
     pm_dec = parse_float(get_row_value(row, TYC2_PM_DEC), default=0.0)
     ra, dec = apply_epoch_offset(ra, dec, pm_ra, pm_dec, args.epoch)
@@ -228,9 +257,27 @@ def parse_star_tycho2(row, args, fonts: CatalogFonts, fix_name, get_coords, doub
     label_name = ""
     constellation = ""
     font = fonts.star_label
-    if args.labels and args.show_hip and args.labelLimit is not None and mag <= args.labelLimit:
-        label_name = parse_tyc_main_id(get_row_value(row, TYC2_TYC))
-        font = fonts.hip_label
+    if args.labels:
+        star_label_mode = getattr(args, "star_label_mode", "priority")
+        proper_name_lookup = getattr(args, "proper_name_lookup", {})
+        tyc_proper_name_lookup = getattr(args, "tyc_proper_name_lookup", {})
+        hip_value = tycho2_hip(row)
+        tyc_value = parse_tyc_main_id(get_row_value(row, TYC2_TYC))
+        raw_name = get_row_value(row, NAME).strip()
+        bayer_label, flamsteed_label = parse_designation_fields(raw_name)
+        proper_name = proper_name_lookup.get(hip_value, "") if hip_value else ""
+        if not proper_name and tyc_value:
+            proper_name = tyc_proper_name_lookup.get(tyc_value, "")
+        label_name = select_star_label(
+            star_label_mode,
+            proper_name,
+            bayer_label,
+            flamsteed_label,
+            hip_value,
+            tyc_value,
+        )
+        if is_identifier_label(label_name, hip_value, tyc_value):
+            font = fonts.hip_label
 
     return RenderObject(
         name=label_name,
@@ -267,6 +314,51 @@ def parse_float(value, default=0.0):
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def select_star_label(
+    mode: str,
+    proper_name: str,
+    bayer_label: str,
+    flamsteed_label: str,
+    hip_value: str,
+    tyc_value: str,
+) -> str:
+    hip_label = format_hipparchos_label(hip_value)
+    tyc_label = format_tycho_label(tyc_value)
+    if mode == "none":
+        return ""
+    if mode == "proper":
+        return proper_name
+    if mode == "bayer":
+        return bayer_label
+    if mode == "flamsteed":
+        return flamsteed_label
+    if mode == "hipparchos":
+        return hip_label
+    if mode == "tycho":
+        return tyc_label
+    # default: proper -> bayer -> flamsteed -> hipparchos -> tycho
+    return proper_name or bayer_label or flamsteed_label or hip_label or tyc_label
+
+
+def format_hipparchos_label(hip_value: str) -> str:
+    return hip_value
+
+
+def format_tycho_label(tyc_value: str) -> str:
+    return tyc_value
+
+
+def is_identifier_label(label: str, hip_value: str, tyc_value: str) -> bool:
+    if not label:
+        return False
+    return label in {
+        hip_value,
+        tyc_value,
+        format_hipparchos_label(hip_value),
+        format_tycho_label(tyc_value),
+    }
 
 
 def apply_epoch_offset(

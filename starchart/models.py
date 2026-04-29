@@ -62,6 +62,7 @@ class ChartSettings:
     ngc: bool
     queryonly: bool
     ngc_max: float
+    ngc_label_limit: float | None
     rmax: float
     dpi: float
     con_font: int
@@ -78,6 +79,7 @@ class ChartSettings:
     orientation: str
     theme: str
     log_level: str
+    star_label_mode: str = "priority"
     projection_context: Any = None
     doubles_set: Any = None  # frozenset of HIP IDs known to be doubles
     legend: bool = True
@@ -91,3 +93,4 @@ class ChartSettings:
     show_variables: bool = False     # overlay variable-star indicator
     star_colors: bool = False        # tint stars by B-V color index
     show_pm_trails: bool = False     # draw proper-motion trail from catalog epoch
+    ecliptic_date_interval: int = 0  # show Sun date labels every N degrees (0 = disabled)
