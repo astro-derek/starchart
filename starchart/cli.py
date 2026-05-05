@@ -9,10 +9,12 @@ from starchart.presets import (
     PAGE_SIZES,
     THEMES,
     render_defaults_for_page_size,
+    resolve_con_names_default,
     resolve_label_limit_default,
     resolve_mag_default,
     resolve_ngc_mag_default,
     resolve_ngc_label_limit_default,
+    resolve_orientation_default,
     resolve_page_dimensions,
 )
 from starchart.resources import resolve_output_path
@@ -21,6 +23,7 @@ DEFAULT_A4_WIDTH = 8.27
 DEFAULT_A4_HEIGHT = 11.69
 
 PAGE_SIZE_OPTION_NAMES = ("--page-size",)
+ORIENTATION_OPTION_NAMES = ("--orientation",)
 WIDTH_OPTION_NAMES = ("-W", "--width")
 HEIGHT_OPTION_NAMES = ("-H", "--height")
 DPI_OPTION_NAMES = ("--dpi",)
@@ -43,6 +46,7 @@ CON_LINE_WIDTH_OPTION_NAMES = ("--con_line_width", "--con-line-width")
 ECLIPTIC_LINE_WIDTH_OPTION_NAMES = ("--ecliptic_line_width", "--ecliptic-line-width")
 ECLIPTIC_DATE_INTERVAL_OPTION_NAMES = ("--ecliptic_date_interval", "--ecliptic-date-interval")
 TICK_WIDTH_OPTION_NAMES = ("--tick_width", "--tick-width")
+CON_NAMES_OPTION_NAMES = ("--names", "--no-names")
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
 CATALOGUE_OPTION_NAMES = ("-c", "--catalogue")
 
@@ -381,6 +385,9 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
     if page_size is None:
         return
 
+    if not option_was_supplied(params, ORIENTATION_OPTION_NAMES):
+        values["orientation"] = resolve_orientation_default(str(values["type"]))
+
     dimensions = resolve_page_dimensions(str(page_size), str(values["orientation"]))
     if not option_was_supplied(params, WIDTH_OPTION_NAMES):
         values["width"] = dimensions.width_inches
@@ -396,6 +403,8 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
         values["ngc_label_limit"] = resolve_ngc_label_limit_default(
             str(page_size), str(values["type"])
         )
+    if not option_was_supplied(params, CON_NAMES_OPTION_NAMES):
+        values["names"] = resolve_con_names_default(str(page_size), str(values["type"]))
     if not option_was_supplied(params, CATALOGUE_OPTION_NAMES):
         values["catalogue"] = "data/tyc_catalog.dat"
 
@@ -440,9 +449,4 @@ def apply_font_point_sizes(values: dict[str, object], params: list[str]) -> None
 def prepare_render_args(args):
     args.width = args.width * args.dpi
     args.height = args.height * args.dpi
-    if args.type in {"polar", "gnomonic", "orthographic", "azeq"}:
-        args.height = args.width
-    elif args.type in {"aitoff", "mollweide", "mercator"}:
-        # Full-sky projections read best at a 2:1 aspect ratio.
-        args.height = args.width / 2
     return args

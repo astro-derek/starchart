@@ -9,11 +9,26 @@ def test_parse_chart_args_resolves_workspace_relative_paths() -> None:
     assert args.out.endswith("/generated/smoke/test.png")
 
 
-def test_prepare_render_args_scales_dimensions_and_squares_gnomonic() -> None:
+def test_prepare_render_args_scales_dimensions_and_preserves_gnomonic_page_aspect() -> None:
     args = parse_chart_args(["--type", "gnomonic", "--width", "2", "--height", "3", "--dpi", "100"])
     prepare_render_args(args)
     assert args.width == 200.0
-    assert args.height == 200.0
+    assert args.height == 300.0
+
+
+def test_prepare_render_args_preserves_page_aspect_for_full_sky() -> None:
+    args = parse_chart_args(["--type", "aitoff", "--page-size", "A4", "--orientation", "landscape"])
+    prepare_render_args(args)
+    assert args.width == 3507.0
+    assert args.height == 2481.0
+
+
+def test_prepare_render_args_preserves_page_aspect_for_polar_ortho_and_azeq() -> None:
+    for projection_type in ("polar", "orthographic", "azeq"):
+        args = parse_chart_args(["--type", projection_type, "--page-size", "A4", "--orientation", "landscape"])
+        prepare_render_args(args)
+        assert args.width == 3507.0
+        assert args.height == 2481.0
 
 
 def test_parse_chart_args_applies_page_size_defaults() -> None:
@@ -23,7 +38,7 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.factor == 2.0
     assert args.scaleR == 1.5
     assert args.labelLimit == 5.0
-    assert args.ngc_label_limit == 5.0
+    assert args.ngc_label_limit == 4.5
     assert args.con_font == 83
     assert args.bayer_font == 31
     assert args.mag == 6.0
@@ -61,7 +76,7 @@ def test_parse_chart_args_applies_projection_aware_mag_defaults_for_page_size() 
     polar = parse_chart_args(["--page-size", "A3", "--type", "polar"])
     gnomonic = parse_chart_args(["--page-size", "A3", "--type", "gnomonic"])
     assert stereo.mag == 6.0
-    assert polar.mag == 7.0
+    assert polar.mag == 6.0
     assert gnomonic.mag == 15.0
 
 
@@ -69,28 +84,28 @@ def test_parse_chart_args_applies_projection_aware_label_limits_for_page_size() 
     stereo = parse_chart_args(["--page-size", "A2", "--type", "stereo"])
     polar = parse_chart_args(["--page-size", "A2", "--type", "polar"])
     gnomonic = parse_chart_args(["--page-size", "A2", "--type", "gnomonic"])
-    assert stereo.labelLimit == 10.0
+    assert stereo.labelLimit == 6.0
     assert polar.labelLimit == 5.0
     assert gnomonic.labelLimit == 8.0
     assert stereo.mag == 7.0
-    assert polar.mag == 8.0
+    assert polar.mag == 7.0
 
 
 def test_parse_chart_args_applies_reviewed_large_format_stereo_defaults() -> None:
     a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
     a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
 
-    assert a1.factor == 2.0
-    assert a1.scaleR == 1.5
+    assert a1.factor == 1.0
+    assert a1.scaleR == 1.0
     assert a1.labelLimit == 6.0
     assert a1.mag == 7.0
     assert a1.con_font == 112
     assert a1.bayer_font == 38
 
-    assert a0.factor == 2.0
-    assert a0.scaleR == 1.5
+    assert a0.factor == 1.0
+    assert a0.scaleR == 1.0
     assert a0.labelLimit == 7.0
-    assert a0.mag == 7.0
+    assert a0.mag == 8.0
     assert a0.con_font == 133
     assert a0.bayer_font == 38
 
@@ -107,10 +122,10 @@ def test_parse_chart_args_applies_projection_aware_ngc_label_limit_defaults() ->
     a1 = parse_chart_args(["--page-size", "A1", "--type", "stereo"])
     a0 = parse_chart_args(["--page-size", "A0", "--type", "stereo"])
 
-    assert a4.ngc_label_limit == 5.0
-    assert a3.ngc_label_limit == 5.0
+    assert a4.ngc_label_limit == 4.0
+    assert a3.ngc_label_limit == 4.5
     assert a2.ngc_label_limit == 5.0
-    assert a1.ngc_label_limit == 5.0
+    assert a1.ngc_label_limit == 5.5
     assert a0.ngc_label_limit == 6.0
 
 
@@ -136,6 +151,35 @@ def test_parse_chart_args_keeps_explicit_ngc_mag_over_page_default() -> None:
 def test_parse_chart_args_keeps_explicit_ngc_label_limit_over_page_default() -> None:
     args = parse_chart_args(["--page-size", "A4", "--ngc-label-limit", "6.5"])
     assert args.ngc_label_limit == 6.5
+
+
+def test_parse_chart_args_applies_con_names_default_from_preset() -> None:
+    args = parse_chart_args(["--page-size", "A3", "--type", "stereo"])
+    from starchart.presets import resolve_con_names_default
+    assert args.names == resolve_con_names_default("A3", "stereo")
+
+
+def test_parse_chart_args_con_names_defaults_false_for_full_sky_projections() -> None:
+    for proj in ("orthographic", "aitoff", "mollweide", "azeq", "mercator"):
+        args = parse_chart_args(["--page-size", "A3", "--type", proj])
+        assert args.names is False, f"expected names=False for {proj}"
+
+
+def test_parse_chart_args_con_names_defaults_true_for_stereo_polar_gnomonic() -> None:
+    for proj in ("stereo", "polar", "gnomonic"):
+        args = parse_chart_args(["--page-size", "A3", "--type", proj])
+        assert args.names is True, f"expected names=True for {proj}"
+
+
+def test_parse_chart_args_explicit_no_names_overrides_preset() -> None:
+    args = parse_chart_args(["--page-size", "A3", "--type", "stereo", "--no-names"])
+    assert args.names is False
+
+
+def test_parse_chart_args_explicit_names_overrides_preset() -> None:
+    args = parse_chart_args(["--page-size", "A4", "--type", "aitoff", "--names"])
+    assert args.names is True
+
 
 
 def test_parse_chart_args_keeps_explicit_mag_over_projection_page_default() -> None:

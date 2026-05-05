@@ -6,6 +6,12 @@ from dataclasses import dataclass
 FIFTEEN_DEGREES = 15.0
 RADIANS_PER_DEGREE = math.pi / 180.0
 
+# Polar projection: scale so the canvas edge corresponds to this declination
+# (degrees from equator).  57° ensures the 60° parallel is fully visible with
+# a comfortable margin; the pole is at the centre.
+POLAR_DEC_EDGE = 57.0
+_POLAR_SCALE_FACTOR = 0.5 / ((90.0 - POLAR_DEC_EDGE) * RADIANS_PER_DEGREE)
+
 
 @dataclass(frozen=True)
 class ProjectionContext:
@@ -54,7 +60,24 @@ def build_projection_context(args) -> ProjectionContext:
     if args.type in FULL_SKY_PROJECTIONS:
         # Reserve an outer band for coordinate labels so they sit outside
         # the projection grid/outline rather than overlapping it.
-        label_margin_px = max(18.0, float(getattr(args, "ngc_font", 16)) * 1.8)
+        if args.type == "mercator":
+            # Mercator labels (DEC on left/right, RA on top/bottom) must fit
+            # between the chart boundary and the canvas edge.  Use hip_font as
+            # a proxy for the DEC label glyph width and add gap + clearance.
+            hip_px = float(getattr(args, "hip_font", getattr(args, "ngc_font", 16)))
+            label_margin_px = max(55.0, hip_px * 5.0)
+        else:
+            label_margin_px = max(18.0, float(getattr(args, "ngc_font", 16)) * 1.8)
+    elif args.type == "orthographic":
+        # Circular hemispheric charts need room for external declination labels.
+        ngc_font_pt = float(
+            getattr(
+                args,
+                "ngc_font_pt",
+                getattr(args, "ngc_font", 16),
+            )
+        )
+        label_margin_px = max(14.0, ngc_font_pt * 1.6)
     return ProjectionContext(
         projection_type=args.type,
         ra=args.ra,
@@ -205,17 +228,20 @@ def _wrap_longitude(delta_radians: float) -> float:
 
 
 def aitoff(ra: float, dec: float, base_ra: float):
-    """Hammer–Aitoff equal-area full-sky projection."""
+    """Aitoff full-sky projection."""
     delta_ra = _wrap_longitude((ra - base_ra) * FIFTEEN_DEGREES * RADIANS_PER_DEGREE)
     dec_r = dec * RADIANS_PER_DEGREE
     alpha = delta_ra / 2.0
-    denom = math.sqrt(1.0 + math.cos(dec_r) * math.cos(alpha))
-    if denom == 0:
+    cos_term = math.cos(dec_r) * math.cos(alpha)
+    cos_term = max(-1.0, min(1.0, cos_term))
+    sigma = math.acos(cos_term)
+    # sinc(sigma) = sin(sigma)/sigma, with limiting value 1 at sigma=0.
+    sinc = math.sin(sigma) / sigma if sigma > 1e-12 else 1.0
+    if abs(sinc) < 1e-12:
         return None
-    x = 2.0 * math.cos(dec_r) * math.sin(alpha) / denom
-    y = math.sin(dec_r) / denom
-    # Normalized so x ∈ [-√2, √2] (via dividing by √2) and y ∈ [-1/√2, 1/√2].
-    # We'll just keep the raw ranges and let the transform normalise.
+    # Raw Aitoff bounds are x ∈ [-pi, pi], y ∈ [-pi/2, pi/2].
+    x = 2.0 * math.cos(dec_r) * math.sin(alpha) / sinc
+    y = math.sin(dec_r) / sinc
     return {"x": -x, "y": -y}
 
 
@@ -284,23 +310,22 @@ def transform_stereo(point: dict[str, float], context: ProjectionContext) -> Non
 
 
 def transform_polar(point: dict[str, float], context: ProjectionContext) -> None:
-    point["x"] = (point["x"] * context.width * context.factor) + (
-        context.width * context.factor / 2
-    )
-    point["y"] = (point["y"] * context.width * context.factor) + (
-        context.height * context.factor / 2
-    )
+    scale = _POLAR_SCALE_FACTOR * min(context.width, context.height) * context.factor
+    point["x"] = (point["x"] * scale) + (context.width * context.factor / 2)
+    point["y"] = (point["y"] * scale) + (context.height * context.factor / 2)
 
 
 def transform_gnomonic(point: dict[str, float], context: ProjectionContext) -> None:
-    scale = (context.width * context.factor / 2) / math.tan((context.fov * RADIANS_PER_DEGREE) / 2)
+    half = min(context.width, context.height) * context.factor / 2
+    scale = half / math.tan((context.fov * RADIANS_PER_DEGREE) / 2)
     point["x"] = (point["x"] * scale) + (context.width * context.factor / 2)
     point["y"] = (point["y"] * scale) + (context.height * context.factor / 2)
 
 
 def transform_orthographic(point: dict[str, float], context: ProjectionContext) -> None:
     """Orthographic: unit disk with radius 1 fills min(width, height)/2 * factor."""
-    half = min(context.width, context.height) * context.factor / 2
+    canvas_half = min(context.width, context.height) * context.factor / 2
+    half = max(1.0, canvas_half - context.label_margin_px)
     point["x"] = point["x"] * half + (context.width * context.factor / 2)
     point["y"] = point["y"] * half + (context.height * context.factor / 2)
 
@@ -314,14 +339,13 @@ def transform_azeq(point: dict[str, float], context: ProjectionContext) -> None:
 
 
 def transform_aitoff(point: dict[str, float], context: ProjectionContext) -> None:
-    """Aitoff: raw x ∈ [-2√2, 2√2], y ∈ [-√2, √2]. Fit to 2:1 canvas."""
+    """Aitoff: raw x ∈ [-pi, pi], y ∈ [-pi/2, pi/2]. Fit to 2:1 canvas."""
     canvas_w = context.width * context.factor
     canvas_h = context.height * context.factor
     margin = context.label_margin_px
     drawable_w = max(1.0, canvas_w - 2.0 * margin)
     drawable_h = max(1.0, canvas_h - 2.0 * margin)
-    # Scale to fit both axes inside the drawable area.
-    scale = min(drawable_w / (4.0 * math.sqrt(2.0)), drawable_h / (2.0 * math.sqrt(2.0)))
+    scale = min(drawable_w / (2.0 * math.pi), drawable_h / math.pi)
     point["x"] = point["x"] * scale + (canvas_w / 2.0)
     point["y"] = point["y"] * scale + (canvas_h / 2.0)
 

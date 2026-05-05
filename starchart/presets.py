@@ -190,6 +190,51 @@ DAYLIGHT_BLUEPRINT_THEME = RenderTheme(
     ngc_label=(166, 74, 44, 255),
 )
 
+PAPER_TRANSPARENT_THEME = RenderTheme(
+    background=(255, 255, 255, 0),
+    frame=(137, 127, 108, 255),
+    coordinates=(102, 137, 163, 255),
+    outline=(255, 251, 242, 104),
+    ink=(34, 41, 49, 255),
+    ecliptic=(196, 122, 72, 255),
+    con_borders=(120, 132, 128, 88),
+    constellations=(145, 123, 101, 128),
+    con_label=(102, 96, 90, 255),
+    label=(114, 102, 88, 255),
+    star_label=(88, 82, 74, 255),
+    ngc_label=(128, 88, 62, 255),
+)
+
+ATLAS_TRANSPARENT_THEME = RenderTheme(
+    background=(255, 255, 255, 0),
+    frame=(123, 99, 72, 255),
+    coordinates=(82, 111, 139, 255),
+    outline=(255, 247, 227, 92),
+    ink=(43, 37, 34, 255),
+    ecliptic=(165, 91, 60, 255),
+    con_borders=(126, 118, 96, 96),
+    constellations=(112, 89, 69, 132),
+    con_label=(88, 72, 58, 255),
+    label=(97, 86, 72, 255),
+    star_label=(90, 82, 70, 255),
+    ngc_label=(132, 82, 56, 255),
+)
+
+DAYLIGHT_BLUEPRINT_TRANSPARENT_THEME = RenderTheme(
+    background=(255, 255, 255, 0),
+    frame=(29, 82, 122, 255),
+    coordinates=(32, 128, 196, 255),
+    outline=(255, 255, 255, 112),
+    ink=(12, 44, 68, 255),
+    ecliptic=(214, 90, 52, 255),
+    con_borders=(51, 150, 179, 156),
+    constellations=(33, 106, 171, 168),
+    con_label=(17, 88, 149, 255),
+    label=(18, 58, 88, 255),
+    star_label=(24, 78, 115, 255),
+    ngc_label=(166, 74, 44, 255),
+)
+
 THEMES = {
     "paper": PAPER_THEME,
     "dark": DARK_THEME,
@@ -202,6 +247,9 @@ THEMES = {
     "noir_neon": NOIR_NEON_THEME,
     "volcano": VOLCANO_THEME,
     "daylight_blueprint": DAYLIGHT_BLUEPRINT_THEME,
+    "paper_transparent": PAPER_TRANSPARENT_THEME,
+    "atlas_transparent": ATLAS_TRANSPARENT_THEME,
+    "daylight_blueprint_transparent": DAYLIGHT_BLUEPRINT_TRANSPARENT_THEME,
 }
 
 PAGE_SIZES = {
@@ -214,8 +262,8 @@ PAGE_SIZES = {
 
 PAGE_RENDER_DEFAULTS = {
     "A0": {
-        "factor": 2.0,
-        "scaleR": 1.5,
+        "factor": 1.0,
+        "scaleR": 1.0,
         "con_font_pt": 32.0,
         "bayer_font_pt": 9,
         "hip_font_pt": 7.5,
@@ -226,8 +274,8 @@ PAGE_RENDER_DEFAULTS = {
         "tick_width": 1,
     },
     "A1": {
-        "factor": 2.0,
-        "scaleR": 1.5,
+        "factor": 1.0,
+        "scaleR": 1.0,
         "con_font_pt": 27.0,
         "bayer_font_pt": 9,
         "hip_font_pt": 7.5,
@@ -277,28 +325,28 @@ PAGE_RENDER_DEFAULTS = {
 
 PROJECTION_MAG_DEFAULTS = {
     "A0": {
-        "stereo": 7.0, "polar": 12.0, "gnomonic": 15.0,
-        "orthographic": 12.0, "aitoff": 12.0, "mollweide": 12.0,
-        "azeq": 12.0, "mercator": 12.0,
+        "stereo": 8.0, "polar": 8.0, "gnomonic": 15.0,
+        "orthographic": 8.0, "aitoff": 7.0, "mollweide": 7.0,
+        "azeq": 8.0, "mercator": 7.0,
     },
     "A1": {
-        "stereo": 7.0, "polar": 10.0, "gnomonic": 15.0,
-        "orthographic": 10.0, "aitoff": 10.0, "mollweide": 10.0,
-        "azeq": 10.0, "mercator": 10.0,
-    },
-    "A2": {
-        "stereo": 7.0, "polar": 8.0, "gnomonic": 15.0,
-        "orthographic": 8.0, "aitoff": 6.0, "mollweide": 6.0,
-        "azeq": 6.0, "mercator": 6.0,
-    },
-    "A3": {
-        "stereo": 6.0, "polar": 7.0, "gnomonic": 15.0,
+        "stereo": 7.0, "polar": 7.0, "gnomonic": 9.0,
         "orthographic": 7.0, "aitoff": 6.0, "mollweide": 6.0,
         "azeq": 6.0, "mercator": 6.0,
     },
+    "A2": {
+        "stereo": 7.0, "polar": 7.0, "gnomonic": 15.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
+    "A3": {
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 15.0,
+        "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
+        "azeq": 5.0, "mercator": 5.0,
+    },
     "A4": {
         "stereo": 5.0, "polar": 6.0, "gnomonic": 15.0,
-        "orthographic": 6.0, "aitoff": 5.0, "mollweide": 5.0,
+        "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
         "azeq": 5.0, "mercator": 5.0,
     },
 }
@@ -306,56 +354,56 @@ PROJECTION_MAG_DEFAULTS = {
 PROJECTION_LABEL_LIMIT_DEFAULTS = {
     "A0": {
         "stereo": 7.0, "polar": 6.0, "gnomonic": 15.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
+        "azeq": 6.0, "mercator": 6.0,
+    },
+    "A1": {
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 7.0,
         "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
         "azeq": 3.0, "mercator": 3.0,
     },
-    "A1": {
-        "stereo": 6.0, "polar": 7.0, "gnomonic": 9.0,
-        "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
-        "azeq": 5.0, "mercator": 5.0,
-    },
     "A2": {
-        "stereo": 10.0, "polar": 5.0, "gnomonic": 8.0,
+        "stereo": 6.0, "polar": 5.0, "gnomonic": 8.0,
         "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
         "azeq": 3.0, "mercator": 3.0,
     },
     "A3": {
-        "stereo": 5.0, "polar": 4.0, "gnomonic": 8.0,
-        "orthographic": 3.5, "aitoff": 3.5, "mollweide": 3.5,
-        "azeq": 3.5, "mercator": 3.5,
+        "stereo": 5.0, "polar": 4.0, "gnomonic": 7.0,
+        "orthographic": 3.5, "aitoff": 2.0, "mollweide": 2.0,
+        "azeq": 2.0, "mercator": 2.0,
     },
     "A4": {
-        "stereo": 4.0, "polar": 4.0, "gnomonic": 8.0,
-        "orthographic": 3.0, "aitoff": 3.0, "mollweide": 3.0,
-        "azeq": 3.0, "mercator": 3.0,
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 6.0,
+        "orthographic": 2.0, "aitoff": 1.5, "mollweide": 1.5,
+        "azeq":1.5, "mercator": 1.5,
     },
 }
 
 PROJECTION_NGC_LABEL_LIMIT_DEFAULTS = {
     "A0": {
-        "stereo": 6.0, "polar": 9.0, "gnomonic": 15.0,
-        "orthographic": 9.0, "aitoff": 8.0, "mollweide": 8.0,
-        "azeq": 8.0, "mercator": 8.0,
-    },
-    "A1": {
-        "stereo": 5.0, "polar": 8.0, "gnomonic": 10.0,
-        "orthographic": 8.0, "aitoff": 7.0, "mollweide": 7.0,
-        "azeq": 7.0, "mercator": 7.0,
-    },
-    "A2": {
-        "stereo": 5.0, "polar": 7.0, "gnomonic": 9.0,
-        "orthographic": 7.0, "aitoff": 6.0, "mollweide": 6.0,
+        "stereo": 6.0, "polar": 6.0, "gnomonic": 15.0,
+        "orthographic": 6.0, "aitoff": 6.0, "mollweide": 6.0,
         "azeq": 6.0, "mercator": 6.0,
     },
-    "A3": {
-        "stereo": 5.0, "polar": 6.0, "gnomonic": 8.0,
-        "orthographic": 6.0, "aitoff": 5.0, "mollweide": 5.0,
+    "A1": {
+        "stereo": 5.5, "polar": 5.5, "gnomonic": 10.0,
+        "orthographic": 5.5, "aitoff": 5.5, "mollweide": 5.5,
+        "azeq": 5.5, "mercator": 5.5,
+    },
+    "A2": {
+        "stereo": 5.0, "polar": 5.0, "gnomonic": 9.0,
+        "orthographic": 5.0, "aitoff": 5.0, "mollweide": 5.0,
         "azeq": 5.0, "mercator": 5.0,
     },
-    "A4": {
-        "stereo": 5.0, "polar": 5.0, "gnomonic": 7.0,
-        "orthographic": 5.0, "aitoff": 4.5, "mollweide": 4.5,
+    "A3": {
+        "stereo": 4.5, "polar": 4.5, "gnomonic": 8.0,
+        "orthographic": 4.5, "aitoff": 4.5, "mollweide": 4.5,
         "azeq": 4.5, "mercator": 4.5,
+    },
+    "A4": {
+        "stereo": 4.0, "polar": 4.0, "gnomonic": 7.0,
+        "orthographic": 4.0, "aitoff": 4.0, "mollweide": 4.0,
+        "azeq": 4.0, "mercator": 4.0,
     },
 }
 
@@ -389,13 +437,52 @@ PROJECTION_NGC_MAG_DEFAULTS = {
 
 PROJECTION_STAR_LABEL_MODE_DEFAULTS = {
     "stereo": "bayer",
-    "polar": "priority",
+    "polar": "bayer",
     "gnomonic": "priority",
     "orthographic": "proper",
     "aitoff": "proper",
     "mollweide": "proper",
     "azeq": "proper",
     "mercator": "proper",
+}
+
+PROJECTION_ORIENTATION_DEFAULTS = {
+    "stereo": "portrait",
+    "polar": "portrait",
+    "gnomonic": "portrait",
+    "orthographic": "portrait",
+    "aitoff": "landscape",
+    "mollweide": "landscape",
+    "azeq": "portrait",
+    "mercator": "landscape",
+}
+
+PROJECTION_CON_NAMES_DEFAULTS = {
+    "A0": {
+        "stereo": True, "polar": True, "gnomonic": True,
+        "orthographic": False, "aitoff": False, "mollweide": False,
+        "azeq": False, "mercator": False,
+    },
+    "A1": {
+        "stereo": True, "polar": True, "gnomonic": True,
+        "orthographic": False, "aitoff": False, "mollweide": False,
+        "azeq": False, "mercator": False,
+    },
+    "A2": {
+        "stereo": True, "polar": True, "gnomonic": True,
+        "orthographic": False, "aitoff": False, "mollweide": False,
+        "azeq": False, "mercator": False,
+    },
+    "A3": {
+        "stereo": True, "polar": True, "gnomonic": True,
+        "orthographic": False, "aitoff": False, "mollweide": False,
+        "azeq": False, "mercator": False,
+    },
+    "A4": {
+        "stereo": True, "polar": True, "gnomonic": True,
+        "orthographic": False, "aitoff": False, "mollweide": False,
+        "azeq": False, "mercator": False,
+    },
 }
 
 
@@ -435,3 +522,11 @@ def resolve_ngc_mag_default(page_size: str, projection_type: str) -> float:
 
 def resolve_star_label_mode_default(projection_type: str) -> str:
     return str(PROJECTION_STAR_LABEL_MODE_DEFAULTS[projection_type])
+
+
+def resolve_orientation_default(projection_type: str) -> str:
+    return str(PROJECTION_ORIENTATION_DEFAULTS[projection_type])
+
+
+def resolve_con_names_default(page_size: str, projection_type: str) -> bool:
+    return bool(PROJECTION_CON_NAMES_DEFAULTS[page_size][projection_type])

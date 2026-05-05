@@ -11,7 +11,12 @@ REPO_DIR = Path(__file__).resolve().parent.parent
 if str(REPO_DIR) not in sys.path:
     sys.path.insert(0, str(REPO_DIR))
 
-from starchart.presets import PAGE_SIZES, THEMES, resolve_star_label_mode_default
+from starchart.presets import (
+    PAGE_SIZES,
+    THEMES,
+    resolve_orientation_default,
+    resolve_star_label_mode_default,
+)
 from starchart.terminal import configure_logging, console
 
 PYTHON = Path(sys.executable)
@@ -79,8 +84,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--orientation",
         choices=["portrait", "landscape"],
-        default="portrait",
-        help="Page orientation (default: portrait).",
+        default=None,
+        help="Page orientation override (default: projection preset).",
     )
     return parser.parse_args()
 
@@ -99,9 +104,10 @@ def build_command(
     star_label_mode: str,
     page_size: str,
     theme: str,
-    orientation: str,
+    orientation: str | None,
 ) -> list[str]:
-    out_name = f"{page_size}__{orientation}__{projection_name}__theme-{theme}__preset.png"
+    effective_orientation = orientation or resolve_orientation_default(projection_name)
+    out_name = f"{page_size}__{effective_orientation}__{projection_name}__theme-{theme}__preset.png"
     out_path = OUTPUT_SUBDIR / out_name
     return [
         str(PYTHON),
@@ -110,7 +116,7 @@ def build_command(
         "--page-size",
         page_size,
         "--orientation",
-        orientation,
+        effective_orientation,
         "--theme",
         theme,
         "--common-names",

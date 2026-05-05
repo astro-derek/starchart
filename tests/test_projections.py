@@ -47,7 +47,7 @@ def test_polar_rotation_uses_requested_base_ra() -> None:
     context = make_context("polar", ra=6.0, dec=90.0)
     point = get_coords(6.0, 80.0, context)
     assert point is not None
-    assert math.isclose(point["x"], 674.532925199433, rel_tol=1e-9, abs_tol=1e-9)
+    assert math.isclose(point["x"], 651.5151515151515, rel_tol=1e-9, abs_tol=1e-9)
     assert math.isclose(point["y"], 500.0, rel_tol=1e-9, abs_tol=1e-9)
 
 
