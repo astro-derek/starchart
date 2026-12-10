@@ -35,6 +35,7 @@ _DESIGNATION_RE = re.compile(
     r"^(?:(\d{1,3})\s*)?([A-Za-z]{2,3})(\d?)\s*(?:(\d)\s*)?([A-Za-z]{3})$"
 )
 _FLAMSTEED_ONLY_RE = re.compile(r"^(\d{1,3})\s*([A-Za-z]{3})$")
+_DECIMAL_RE = re.compile(r"[+-]?(?:\d+\.\d*|\.\d+)")
 _GREEK_TOKEN_RE = re.compile(
     r"(" + "|".join(GREEK_ABBREVIATIONS.keys()) + r")",
     re.IGNORECASE,
@@ -57,7 +58,9 @@ def parse_designation_fields(raw_name: str) -> tuple[str, str]:
     fields. For patterns like `25Del CMa`, both fields are returned.
     """
     name = " ".join(raw_name.strip().split())
-    if not name:
+    # Full Tycho-2 text rows have declination in the abbreviated name column.
+    # Reject coordinate values before falling back to a free-form designation.
+    if not name or _DECIMAL_RE.fullmatch(name):
         return ("", "")
 
     match = _DESIGNATION_RE.match(name)

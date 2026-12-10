@@ -3,8 +3,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from starchart.render_catalog import (
-    CatalogFonts,
     CATALOG_EPOCH_J1991_25,
+    CatalogFonts,
     apply_epoch_offset,
     get_point,
     ngc_dec,
@@ -256,6 +256,22 @@ def test_parse_star_tycho2_uses_visual_magnitude_column() -> None:
     )
 
     assert star is None
+
+
+def test_tycho2_text_label_falls_back_to_identifier_instead_of_declination() -> None:
+    row = [""] * 32
+    row[0] = "4669 00996 1"
+    row[2] = "100.0"
+    row[3] = "-5.70761634"
+    row[19] = "4.727"
+
+    star = parse_star(
+        row, make_args(), make_fonts(), lambda value: value, lambda *_: {"x": 10, "y": 20}
+    )
+
+    assert star is not None
+    assert star.name == "4669-00996-1"
+    assert star.font == "hip-font"
 
 
 def test_parse_star_tycho2_supplement_uses_vt_column() -> None:
