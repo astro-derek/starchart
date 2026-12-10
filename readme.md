@@ -1,13 +1,14 @@
 # Starchart
 
-Python 3 star chart renderer for stereographic, gnomonic, and polar charts.
+Python 3 star chart renderer with eight projections, PNG export, and a local browser interface.
 
 ## Current Status
 
 - runtime target: Python 3.11+
-- supported projections: `stereo`, `polar`, `gnomonic`
+- supported projections: `stereo`, `polar`, `gnomonic`, `orthographic`, `aitoff`, `mollweide`, `azeq`, `mercator`
 - active entrypoint: `python -m starchart`
 - optional installed console script: `starchart`
+- browser server: `python -m starchart.web`
 - generated outputs and benchmark artifacts are written under `generated/`
 
 The old root-level `chart.py` and `generate_charts.bat` workflows have been retired. The package entrypoint and the scripts under `scripts/` are now the supported surfaces.
@@ -48,7 +49,9 @@ Start the local web server from the repository after completing setup.
 python -m starchart.web
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Use `--port 8001` to choose another port.
+Open the URL printed in the terminal. Starchart uses port 8000 when available and lets the operating system choose a free port if 8000 is in use. Use `--port 8001` for a fixed port or `--port 0` to always choose an available port.
+
+The server binds to `127.0.0.1` and accepts localhost Host and Origin headers. A reverse proxy serving an HTTPS hostname, including a named Tailscale Service, requires Starchart to allow that exact host and origin. Use a fixed local port for a persistent proxy target.
 
 The form opens with A4 screen settings for a dark Mollweide chart. The preview opens the latest saved browser render, or generates a chart using those defaults on the first visit. Expand the settings sections to configure projection, output, layers, labels, fonts and catalogue options. Automatic fields follow the renderer's defaults for the selected presets. To centre a chart on a catalogue match, enter a search term and clear **Search without rendering**.
 
@@ -90,11 +93,63 @@ Example printable chart using a named page size and theme:
 python -m starchart --page-size A2 --theme atlas --type stereo --ra 6 --dec 0 --mag 9 --out print/stereo_a2_atlas.png
 ```
 
-Supported page sizes currently include `A0`, `A1`, `A2`, `A3`, and `A4`. Use `--orientation landscape` to swap the preset width and height. Manual flags such as `--width`, `--height`, `--scaleR`, `--factor`, and the font-size flags still override preset defaults when needed.
+Generate a screen-resolution all-sky chart or centre a finder chart on a catalogue match:
 
-Supported themes currently include `paper`, `atlas`, `dark`, `ember`, `cyber`, `solarized_bright`, `lagoon`, `sunset_pop`, `noir_neon`, `volcano`, and `daylight_blueprint`.
+```bash
+python -m starchart --type mollweide --page-size A4 --target screen --theme dark --out screen/mollweide.png
+python -m starchart --type gnomonic --page-size A4 --target screen --fov 10 --query N1976 --ngc --no-queryonly --out screen/orion.png
+```
 
 If you install the package, you can replace `python -m starchart` with `starchart` in the examples above.
+
+## CLI Parameters
+
+### Projection and catalogue
+
+| Parameters | Behavior |
+| --- | --- |
+| `--type` (`-t`) | Projection. Use `stereo`, `polar`, `gnomonic`, `orthographic`, `aitoff`, `mollweide`, `azeq`, or `mercator`. Defaults to `stereo`. |
+| `--ra` (`-r`), `--dec` (`-d`) | Chart centre in right ascension hours and declination degrees. Defaults to 6h and 0°. Use `--dec 90` or `--dec -90` for polar charts. |
+| `--fov` (`-f`) | Gnomonic field of view in degrees. Defaults to 5°. |
+| `--mag` (`-m`), `--ngc-max` | Faintest stellar and NGC object magnitudes to render. Defaults to 9 for each without a page-size preset. |
+| `--catalogue` (`-c`), `--catalog-format` | Specify a catalogue path and choose `auto`, `text`, or `binary` for rendering. `auto` uses the binary cache when available. |
+| `--epoch` | Target epoch year for proper-motion propagation. Defaults to 2026.0. Requires catalogue proper-motion data. |
+| `--query` (`-q`), `--process` (`-p`), `--ngc` (`-n`) | Search the catalogues, stop after the first match, or search only NGC/IC objects. Star searches read the text catalogue. |
+| `--queryonly`, `--no-queryonly` | A query prints matches by default. Use `--no-queryonly` to also render a chart centred on the first match. |
+| `--filter` | Legacy flag. The renderer clips stars outside the canvas during catalogue loading. |
+
+### Output and presets
+
+| Parameters | Behavior |
+| --- | --- |
+| `--out` | Write a PNG. Relative paths go under `generated/`. Absolute paths are used as supplied. |
+| `--page-size`, `--orientation` | Choose A0, A1, A2, A3, or A4, with `portrait` or `landscape`. With a page size selected, Starchart uses the projection's default orientation unless you specify one. |
+| `--target`, `--dpi` | The default `print` target uses 300 DPI. The `screen` target uses 144 DPI and a canvas multiplier of 1. Explicit `--dpi` and `--factor` values take precedence. |
+| `--width` (`-W`), `--height` (`-H`) | Chart dimensions in inches. Defaults to 8.27 by 11.69 without a page-size preset. |
+| `--factor` (`-F`), `--scaleR` (`-S`) | Scale the canvas or drawn objects, respectively. Canvas pixels along each axis equal inches × DPI × factor, rounded down. |
+| `--theme` | Choose `atlas`, `atlas_transparent`, `cyber`, `dark`, `daylight_blueprint`, `daylight_blueprint_transparent`, `ember`, `lagoon`, `noir_neon`, `paper`, `paper_transparent`, `solarized_bright`, `sunset_pop`, or `volcano`. Defaults to `paper`. |
+| `--log-level` | Choose `CRITICAL`, `ERROR`, `WARNING`, `INFO`, or `DEBUG`. Defaults to `INFO`. |
+
+A page-size preset supplies dimensions, magnitude and label cutoffs, catalogue selection, object scale, typography, and line widths. Explicit options override the corresponding defaults.
+
+### Layers, labels, and typography
+
+| Parameters | Behavior |
+| --- | --- |
+| `--labels`, `--grid`, `--borders`, `--figures`, `--names` | Draw object labels, the coordinate grid, constellation boundaries, figure lines, and constellation names. Use the corresponding `--no-…` flag to disable a layer. |
+| `--legend`, `--scale-bar` | Show the symbol legend and angular scale. Use `--no-legend` or `--no-scale-bar` to disable them. |
+| `--star-label-mode` | Choose `priority`, `proper`, `bayer`, `flamsteed`, `hipparchos`, `tycho`, or `none`. Use `hipparchos` to select HIP identifiers. The CLI still accepts the legacy `--show-hip` flag. |
+| `--labelLimit` (`-l`), `--ngc-label-limit`, `--rmax` | Set stellar and NGC label magnitude cutoffs and the maximum label-placement search distance. |
+| `--ngc-types` | Comma-separated object types. Choose from `galaxy`, `open_cluster`, `globular`, `planetary_nebula`, `nebula`, and `star_group`. The default includes all types. |
+| `--highlight-messier`, `--common-names` | Tint Messier objects and include common names in deep-sky labels. |
+| `--galactic-equator`, `--fov-circle` | Draw the galactic equator or a circle at the chart centre. Set the circle diameter in degrees. Zero hides the circle. |
+| `--show-variables`, `--star-colors`, `--show-pm-trails` | Mark variable stars, tint stars using B−V data, and draw proper-motion trails where the catalogue provides the required data. |
+| `--con-font`, `--bayer-font`, `--hip-font`, `--ngc-font` | Explicit font sizes in pixels. |
+| `--con-font-pt`, `--bayer-font-pt`, `--hip-font-pt`, `--ngc-font-pt` | Set the preset-style font sizes. Values are rounded to whole pixels without DPI scaling. An explicit pixel option takes precedence. |
+| `--figure-line-width`, `--con-line-width`, `--ecliptic-line-width`, `--tick-width` | Set line widths in pixels. |
+| `--ecliptic-date-interval` | Label Sun dates every N degrees along the ecliptic. Zero disables the date labels. |
+
+The CLI also accepts underscore aliases for some options, such as `--catalog_format`. Pass `--help` for the complete alias list.
 
 ## Regression Workflow
 
@@ -118,6 +173,12 @@ python scripts/generate_preset_study.py --page-sizes A4 A3 A2 --themes paper atl
 
 Remove `--dry-run` to execute the generated study commands. Outputs are written under `generated/review/` by default, and the selected review folder is cleared on each non-dry run.
 
+The full-set and projection-preset scripts support `--targets print screen` for comparing render profiles:
+
+```bash
+python scripts/generate_full_set.py --page-sizes A4 --themes paper dark --targets print screen --dry-run
+```
+
 ## Runtime Catalog Workflow
 
 Build the optional binary runtime catalog cache:
@@ -134,7 +195,7 @@ To build a proper-motion-aware runtime cache from the full Tycho-2 catalog:
 python scripts/build_runtime_catalog.py --catalogue data/tyc_catalog.dat
 ```
 
-This writes `generated/catalogs/tyc_catalog.bin`, including `pmRA`/`pmDE` values.
+This writes `generated/catalogs/tyc_catalog_with_suppl.bin`, including proper-motion values and any available Tycho-2 supplements.
 
 ## Tests
 
@@ -174,11 +235,11 @@ python -m pre_commit run --all-files
 
 The active renderer expects repository-local data files under `data/`, including:
 
-- `data/tycho2_abbr_new2.dat`
+- the selected star catalogue, usually `data/tycho2_abbr_new2.dat` or `data/tyc_catalog.dat`, or its runtime cache
 - `data/ngc.csv`
 - constellation boundary, figure, and naming files used by the renderer
 
-The renderer uses `data/tycho2_abbr_new2.dat` as the canonical text input for chart generation. A generated binary cache can supplement it, but does not replace the source dataset.
+The CLI defaults to `data/tycho2_abbr_new2.dat` for custom-size charts and `data/tyc_catalog.dat` when you choose a named page size. Use `--catalogue` to select explicitly. The browser can fall back to the full Tycho-2 catalogue when its default source and cache are unavailable.
 
 For proper-motion-aware epoch rendering, use `data/tyc_catalog.dat` (or its binary cache) because `data/tycho2_abbr_new2.dat` does not include `pmRA`/`pmDE`.
 
@@ -188,7 +249,7 @@ For the current end-to-end data workflow, generated artifact layout, and known p
 
 The current repository distinguishes between runtime requirements and redistribution confidence.
 
-- `data/tycho2_abbr_new2.dat` is required for local rendering, but its exact historical derivation is not yet fully reconstructed in this repository.
+- `data/tycho2_abbr_new2.dat` is the default abbreviated catalogue. Its exact historical derivation is still under review.
 - `data/ngc.csv`, `data/boundaries.dat`, `data/conlines.csv`, and `data/names.csv` are active runtime inputs, but not every upstream sourcing detail has been fully reconstructed here.
 - Files under `generated/` are local derived artifacts and should be treated as disposable outputs.
 
@@ -210,6 +271,7 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 - `docs/WEB_PORT_PLAN.md`: separate future browser-port planning document
 - `starchart/`: package code
 - `starchart/assets/fonts/`: bundled runtime font assets
+- `starchart/assets/web/`: browser interface assets
 - `scripts/`: cross-platform helper scripts that are still part of the active workflow
 - `tests/`: automated test coverage
 - `generated/`: local outputs, benchmarks, and regression renders
@@ -231,7 +293,7 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 
 ### Data Paths
 
-- If the renderer reports missing catalog files, confirm that required inputs exist under `data/`, especially `data/tycho2_abbr_new2.dat` and `data/ngc.csv`.
+- If the renderer reports missing catalog files, confirm that the selected star catalogue or its runtime cache exists, along with `data/ngc.csv` and the constellation data.
 - Relative catalogue paths are resolved from the repository root.
 - Relative output paths are written under `generated/`, so `--out smoke/test.png` becomes `generated/smoke/test.png`.
 - Use `--epoch <year>` to apply stellar proper motion from base epoch J1991.25. Example: `--epoch 2026.0`.
@@ -240,5 +302,5 @@ See `docs/DATA_WORKFLOW.md` for the currently documented provenance status and o
 
 - For faster repeated renders, build the binary runtime cache with `python scripts/build_runtime_catalog.py`.
 - Use `--catalog_format binary` or `--catalog_format auto` to take advantage of the generated cache.
-- For epoch rendering with proper motion, prefer `--catalogue data/tyc_catalog.dat --catalog_format binary` after building `generated/catalogs/tyc_catalog.bin`.
+- For epoch rendering with proper motion, prefer `--catalogue data/tyc_catalog.dat --catalog-format binary` after building `generated/catalogs/tyc_catalog_with_suppl.bin`.
 - If startup or render time matters on a local machine, use `python scripts/benchmark_storage.py` to compare text, binary, and lookup-cache behavior with the current dataset.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import logging
@@ -338,11 +339,26 @@ class ChartHandler(BaseHTTPRequestHandler):
         self.send_json(status, result)
 
 
+def bind_server(port: int | None) -> ChartServer:
+    if port is not None:
+        return ChartServer(port, OUTPUT_DIR)
+    try:
+        return ChartServer(8000, OUTPUT_DIR)
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+    return ChartServer(0, OUTPUT_DIR)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Open Starchart in a local browser.")
-    parser.add_argument("--port", type=int, default=8000, help="local port (default: 8000)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        help="local port (8000 if free, otherwise a free port; 0 always picks a free port)",
+    )
     args = parser.parse_args()
-    with ChartServer(args.port, OUTPUT_DIR) as server:
+    with bind_server(args.port) as server:
         print(f"Starchart is available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
