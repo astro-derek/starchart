@@ -26,7 +26,7 @@ starchart = "starchart.app:main"
 packages = ["starchart"]
 
 [tool.setuptools.package-data]
-starchart = ["assets/fonts/*.ttf"]
+starchart = ["assets/fonts/*.ttf", "assets/web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -25,6 +25,15 @@ def main(params=None):
         if args.queryonly or not result:
             return
 
+    image = render_chart(args)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        image.save(args.out, "PNG")
+        return None
+    return image
+
+
+def render_chart(args):
     args = prepare_render_args(args)
     runtime = ChartRuntime(fonts=load_runtime_fonts(args))
 
@@ -33,10 +42,6 @@ def main(params=None):
 
     image = create_chart(args, runtime)
     console("image done")
-    if args.out:
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        image.save(args.out, "PNG")
-        return None
     return image
 
 

@@ -133,3 +133,16 @@ def test_query_matches_ngc_when_tycho_disabled(tmp_path: Path, monkeypatch) -> N
     assert len(results) == 1
     assert results[0][0] == "N"
     assert results[0][1] == "1"
+
+
+def test_tycho2_query_centres_chart_and_returns_display_text(tmp_path: Path) -> None:
+    catalogue = tmp_path / "tycho2.dat"
+    row = [""] * 26
+    row[0], row[19], row[23], row[24], row[25] = "0001 00008 1", "2.5", "123", "57", "24"
+    catalogue.write_text("|".join(row) + "\n", encoding="utf-8")
+    args = make_args(catalogue, "123", queryonly=False, process=True)
+    matches = []
+
+    assert query_module.run_query(args, write_result=matches.append)
+    assert (args.ra, args.dec) == (3.8, 24.0)
+    assert matches == ["TYC 0001 00008 1 · HIP 123\nRA 3.800000 h · Dec +24.000000° · Mag 2.5"]

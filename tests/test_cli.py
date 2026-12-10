@@ -39,8 +39,8 @@ def test_parse_chart_args_applies_page_size_defaults() -> None:
     assert args.scaleR == 1.5
     assert args.labelLimit == 5.0
     assert args.ngc_label_limit == 4.5
-    assert args.con_font == 83
-    assert args.bayer_font == 31
+    assert args.con_font == 20
+    assert args.bayer_font == 8
     assert args.mag == 6.0
     assert args.ngc_max == 6.0
     assert args.catalogue.endswith("/data/tyc_catalog.dat")
@@ -61,14 +61,31 @@ def test_parse_chart_args_keeps_explicit_overrides_over_page_defaults() -> None:
     assert args.scaleR == 1.5
 
 
-def test_parse_chart_args_converts_point_size_fonts_using_dpi() -> None:
+def test_parse_chart_args_uses_point_size_fonts_without_dpi_scaling() -> None:
     args = parse_chart_args(["--dpi", "300", "--bayer_font_pt", "6"])
-    assert args.bayer_font == 25
+    assert args.bayer_font == 6
 
 
 def test_parse_chart_args_prefers_explicit_pixel_font_over_point_size() -> None:
     args = parse_chart_args(["--dpi", "300", "--bayer_font", "19", "--bayer_font_pt", "8"])
     assert args.bayer_font == 19
+
+
+def test_parse_chart_args_applies_screen_target_defaults() -> None:
+    args = parse_chart_args(["--target", "screen"])
+    assert args.dpi == 144.0
+    assert args.factor == 1.0
+
+
+def test_parse_chart_args_keeps_explicit_overrides_over_screen_target_defaults() -> None:
+    args = parse_chart_args(["--target", "screen", "--dpi", "200", "--factor", "2.5"])
+    assert args.dpi == 200.0
+    assert args.factor == 2.5
+
+
+def test_parse_chart_args_uses_direct_font_sizes_with_screen_target() -> None:
+    args = parse_chart_args(["--target", "screen", "--bayer_font_pt", "9"])
+    assert args.bayer_font == 9
 
 
 def test_parse_chart_args_applies_projection_aware_mag_defaults_for_page_size() -> None:
@@ -99,15 +116,15 @@ def test_parse_chart_args_applies_reviewed_large_format_stereo_defaults() -> Non
     assert a1.scaleR == 1.0
     assert a1.labelLimit == 6.0
     assert a1.mag == 7.0
-    assert a1.con_font == 112
-    assert a1.bayer_font == 38
+    assert a1.con_font == 27
+    assert a1.bayer_font == 9
 
     assert a0.factor == 1.0
     assert a0.scaleR == 1.0
     assert a0.labelLimit == 7.0
     assert a0.mag == 8.0
-    assert a0.con_font == 133
-    assert a0.bayer_font == 38
+    assert a0.con_font == 32
+    assert a0.bayer_font == 9
 
 
 def test_parse_chart_args_keeps_explicit_label_limit_over_projection_page_default() -> None:

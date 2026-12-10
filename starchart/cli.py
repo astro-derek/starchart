@@ -23,6 +23,7 @@ DEFAULT_A4_WIDTH = 8.27
 DEFAULT_A4_HEIGHT = 11.69
 
 PAGE_SIZE_OPTION_NAMES = ("--page-size",)
+TARGET_OPTION_NAMES = ("--target",)
 ORIENTATION_OPTION_NAMES = ("--orientation",)
 WIDTH_OPTION_NAMES = ("-W", "--width")
 HEIGHT_OPTION_NAMES = ("-H", "--height")
@@ -49,6 +50,18 @@ TICK_WIDTH_OPTION_NAMES = ("--tick_width", "--tick-width")
 CON_NAMES_OPTION_NAMES = ("--names", "--no-names")
 LOG_LEVELS = ("CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG")
 CATALOGUE_OPTION_NAMES = ("-c", "--catalogue")
+
+TARGET_DEFAULTS: dict[str, dict[str, float]] = {
+    # Print-quality defaults keep existing behavior.
+    "print": {
+        "dpi": 300.0,
+    },
+    # Screen defaults prioritize practical pixel dimensions and responsiveness.
+    "screen": {
+        "dpi": 144.0,
+        "factor": 1.0,
+    },
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -157,6 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="portrait",
         help="page orientation when using --page-size",
     )
+    parser.add_argument(
+        "--target",
+        choices=["print", "screen"],
+        default="print",
+        help="render target profile: print (high resolution) or screen (lighter output)",
+    )
     parser.add_argument("-S", "--scaleR", type=float, default=1, help="scale factor for objects")
     parser.add_argument(
         "-F", "--factor", type=float, default=3, help="size multiplier for drawing chart"
@@ -217,28 +236,28 @@ def build_parser() -> argparse.ArgumentParser:
         dest="con_font_pt",
         type=float,
         default=None,
-        help="constellation label font size in points (converted to pixels using dpi)",
+        help="constellation label font size used directly for rendering (no dpi conversion)",
     )
     parser.add_argument(
         "--bayer_font_pt", "--bayer-font-pt",
         dest="bayer_font_pt",
         type=float,
         default=None,
-        help="bayer/flamsteed label font size in points (converted to pixels using dpi)",
+        help="bayer/flamsteed label font size used directly for rendering (no dpi conversion)",
     )
     parser.add_argument(
         "--hip_font_pt", "--hip-font-pt",
         dest="hip_font_pt",
         type=float,
         default=None,
-        help="hipparchos label font size in points (converted to pixels using dpi)",
+        help="hipparchos label font size used directly for rendering (no dpi conversion)",
     )
     parser.add_argument(
         "--ngc_font_pt", "--ngc-font-pt",
         dest="ngc_font_pt",
         type=float,
         default=None,
-        help="ngc label font size in points (converted to pixels using dpi)",
+        help="ngc label font size used directly for rendering (no dpi conversion)",
     )
 
     parser.add_argument("--out", default=None, help="filename for output")
@@ -361,6 +380,7 @@ def parse_chart_args(params=None):
     namespace = build_parser().parse_args(params)
     values = vars(namespace)
     apply_page_size_preset(values, params)
+    apply_target_defaults(values, params)
     apply_font_point_sizes(values, params)
     values["catalogue"] = str(resolve_repo_path(values["catalogue"]))
     if values["out"]:
@@ -369,6 +389,7 @@ def parse_chart_args(params=None):
     values.pop("bayer_font_pt", None)
     values.pop("hip_font_pt", None)
     values.pop("ngc_font_pt", None)
+    values.pop("target", None)
     return ChartSettings(**values)
 
 
@@ -425,8 +446,21 @@ def apply_page_size_preset(values: dict[str, object], params: list[str]) -> None
             values[key] = default_value
 
 
+def apply_target_defaults(values: dict[str, object], params: list[str]) -> None:
+    target = str(values.get("target", "print"))
+    defaults = TARGET_DEFAULTS.get(target)
+    if not defaults:
+        return
+
+    if "dpi" in defaults and not option_was_supplied(params, DPI_OPTION_NAMES):
+        values["dpi"] = float(defaults["dpi"])
+    if "factor" in defaults and not option_was_supplied(params, FACTOR_OPTION_NAMES):
+        values["factor"] = float(defaults["factor"])
+
+
 def points_to_pixels(points: float, dpi: float) -> int:
-    return max(1, round(points * dpi / 72.0))
+    del dpi
+    return max(1, round(points))
 
 
 def apply_font_point_sizes(values: dict[str, object], params: list[str]) -> None:

@@ -40,6 +40,26 @@ python -m pre_commit install
 
 ## Basic Usage
 
+### Browser interface
+
+Start the local web server from the repository after completing setup.
+
+```bash
+python -m starchart.web
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Use `--port 8001` to choose another port.
+
+The form opens with A4 screen settings for a dark Mollweide chart. The preview opens the latest saved browser render, or generates a chart using those defaults on the first visit. Expand the settings sections to configure projection, output, layers, labels, fonts and catalogue options. Automatic fields follow the renderer's defaults for the selected presets. To centre a chart on a catalogue match, enter a search term and clear **Search without rendering**.
+
+Drag the preview to pan and use the mouse wheel, trackpad pinch or zoom buttons to zoom. **Fit** recentres the whole chart and **100%** shows actual size. With the preview focused, use the arrow keys to pan and the plus and minus keys to zoom.
+
+On phones, use the bottom navigation to switch between **Preview**, **Settings** and **Library**. Generating a chart returns to the preview automatically.
+
+The browser saves each render under `generated/web/` and builds the PNG filename from the resolved render settings. Open **Library** to browse PNGs already in `generated/` or **Open PNGs** to preview images stored elsewhere on your device.
+
+### Command line
+
 Show CLI help:
 
 ```bash

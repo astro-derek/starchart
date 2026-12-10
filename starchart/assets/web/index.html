@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Generate and preview star charts with Starchart.">
+  <title>Starchart</title>
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/studio.js" type="module"></script>
+</head>
+<body>
+  <main id="workspace" class="workspace" data-view="preview">
+    <form id="settings" class="settings" aria-label="Chart parameters">
+      <header class="panel-heading settings-heading">
+        <h1 id="settings-title" tabindex="-1"><span class="brand-mark" aria-hidden="true">✦</span> Starchart</h1>
+        <button id="reset" class="quiet" type="reset" disabled>Reset</button>
+      </header>
+      <div id="options" class="options"></div>
+      <footer class="form-footer">
+        <button id="generate" class="primary" type="submit" disabled>
+          <span aria-hidden="true">✦</span> <span id="generate-label">Generate chart</span>
+        </button>
+      </footer>
+    </form>
+
+    <div id="results" class="results">
+      <section class="preview-panel" aria-labelledby="preview-heading">
+        <header class="panel-heading preview-heading">
+          <h2 id="preview-heading" tabindex="-1">Preview</h2>
+          <div class="preview-tools">
+            <div class="segmented" id="zoom-tools" aria-label="Preview zoom" role="group" hidden>
+              <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+              <output id="zoom-level" aria-label="Current zoom">100%</output>
+              <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+              <button id="fit" type="button" title="Fit chart (Home)">Fit</button>
+              <button id="actual" type="button" title="Actual size (0)">100%</button>
+            </div>
+            <button type="button" id="browse-charts" class="toolbar-button" aria-haspopup="dialog">
+              Library
+            </button>
+            <a id="download" class="download" aria-label="Download PNG" hidden>
+              <span class="download-full">Download PNG</span>
+              <span class="download-compact" aria-hidden="true">Save</span>
+            </a>
+          </div>
+        </header>
+        <p id="status" class="status" role="status">Loading chart settings…</p>
+        <div id="viewport" class="viewport" role="region" aria-label="Chart image" tabindex="-1"
+             aria-describedby="preview-help">
+          <span id="preview-help" class="sr-only">
+            Drag or use arrow keys to pan. Scroll, pinch, or use plus and minus to zoom.
+            Press Home to fit the chart or 0 for actual size.
+          </span>
+          <div id="empty" class="empty">
+            <span class="reticle" aria-hidden="true"><span>✦</span></span>
+            <p>Your chart will appear here</p>
+          </div>
+          <img id="chart" alt="" draggable="false" hidden>
+        </div>
+        <div id="chart-details" class="chart-details" hidden>
+          <span id="chart-name"></span>
+          <span id="chart-size"></span>
+        </div>
+      </section>
+
+      <section id="query-results" class="query-results" aria-labelledby="query-heading" hidden>
+        <h2 id="query-heading">Catalogue results</h2>
+        <p id="match-count"></p>
+        <pre id="matches" tabindex="0" aria-label="Matching catalogue entries"></pre>
+      </section>
+
+    </div>
+  </main>
+
+  <nav id="mobile-navigation" class="mobile-navigation" aria-label="Starchart navigation">
+    <button id="mobile-preview" type="button" aria-controls="results" aria-current="true">Preview</button>
+    <button id="mobile-settings" type="button" aria-controls="settings">Settings</button>
+    <button id="mobile-library" type="button" aria-haspopup="dialog">Library</button>
+  </nav>
+
+  <dialog id="library" class="library" aria-labelledby="library-heading">
+    <header class="panel-heading">
+      <h2 id="library-heading">Chart library</h2>
+      <form method="dialog"><button class="toolbar-button" autofocus>Close</button></form>
+    </header>
+    <div class="library-tools">
+      <label class="sr-only" for="chart-search">Filter by filename or folder</label>
+      <input id="chart-search" type="search" placeholder="Filter by filename or folder">
+      <button id="open-files" class="toolbar-button" type="button">Open PNGs</button>
+      <input id="chart-files" type="file" accept="image/png,.png" multiple hidden>
+    </div>
+    <p id="library-status" class="status" role="status"></p>
+    <ul id="chart-list" class="chart-list"></ul>
+  </dialog>
+</body>
+</html>

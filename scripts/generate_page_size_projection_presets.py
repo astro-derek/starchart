@@ -75,6 +75,13 @@ def parse_args() -> argparse.Namespace:
         help="Page orientation override (default: projection preset).",
     )
     parser.add_argument(
+        "--targets",
+        nargs="+",
+        choices=["print", "screen"],
+        default=["print"],
+        help="Render target profiles to generate (default: print).",
+    )
+    parser.add_argument(
         "--output-subdir",
         default=str(DEFAULT_OUTPUT_SUBDIR),
         help="Relative generated output subdirectory (default: review).",
@@ -110,6 +117,7 @@ def build_command(
     page_size: str,
     theme: str,
     orientation: str | None,
+    target: str,
     output_subdir: str,
 ) -> list[str]:
     defaults = render_defaults_for_page_size(page_size)
@@ -121,7 +129,11 @@ def build_command(
     con_names_enabled = resolve_con_names_default(page_size, projection)
     effective_orientation = orientation or resolve_orientation_default(projection)
 
-    out_name = f"{page_size}__{effective_orientation}__{projection}__theme-{theme}__preset.png"
+    target_suffix = "" if target == "print" else f"__target-{target}"
+    out_name = (
+        f"{page_size}__{effective_orientation}__{projection}__theme-{theme}"
+        f"{target_suffix}__preset.png"
+    )
     out_path = Path(output_subdir) / projection / out_name
 
     command = [
@@ -134,6 +146,8 @@ def build_command(
         effective_orientation,
         "--theme",
         theme,
+        "--target",
+        target,
         "--factor",
         str(defaults["factor"]),
         "--scaleR",
@@ -188,21 +202,23 @@ def main() -> None:
     else:
         console(f"Writing charts to {out_dir}")
 
-    for page_size in PAGE_SIZE_ORDER:
-        command = build_command(
-            projection=args.projection,
-            page_size=page_size,
-            theme=args.theme,
-            orientation=args.orientation,
-            output_subdir=args.output_subdir,
-        )
-        console(f"Running: {' '.join(command)}")
-        if not args.dry_run:
-            subprocess.run(command, cwd=REPO_DIR, check=True)
+    for target in args.targets:
+        for page_size in PAGE_SIZE_ORDER:
+            command = build_command(
+                projection=args.projection,
+                page_size=page_size,
+                theme=args.theme,
+                orientation=args.orientation,
+                target=target,
+                output_subdir=args.output_subdir,
+            )
+            console(f"Running: {' '.join(command)}")
+            if not args.dry_run:
+                subprocess.run(command, cwd=REPO_DIR, check=True)
 
     console(
-        f"Generated {len(PAGE_SIZE_ORDER)} chart(s) for projection "
-        f"{args.projection} in {out_dir}"
+        f"Generated {len(PAGE_SIZE_ORDER) * len(args.targets)} chart(s) for projection "
+        f"{args.projection} for targets {', '.join(args.targets)} in {out_dir}"
     )
 
 

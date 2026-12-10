@@ -80,6 +80,13 @@ def parse_args() -> argparse.Namespace:
         help="Page orientation override for all charts (default: projection preset).",
     )
     parser.add_argument(
+        "--targets",
+        nargs="+",
+        choices=["print", "screen"],
+        default=["print"],
+        help="Render target profiles to use (default: print).",
+    )
+    parser.add_argument(
         "--output-subdir",
         default=str(DEFAULT_OUTPUT_SUBDIR),
         help="Relative generated output subdirectory (default: review).",
@@ -123,12 +130,14 @@ def build_command(
     page_size: str,
     theme: str,
     orientation: str | None,
+    target: str,
     output_subdir: str,
     dpi: int,
     factor: float | None,
 ) -> list[str]:
     effective_orientation = orientation or resolve_orientation_default(chart_type)
-    out_name = f"{page_size}__{effective_orientation}__{name_suffix}__theme-{theme}.png"
+    target_suffix = "" if target == "print" else f"__target-{target}"
+    out_name = f"{page_size}__{effective_orientation}__{name_suffix}__theme-{theme}{target_suffix}.png"
     out_path = Path(output_subdir) / out_name
     star_label_mode = resolve_star_label_mode_default(chart_type)
 
@@ -141,6 +150,7 @@ def build_command(
         "--page-size", page_size,
         "--orientation", effective_orientation,
         "--theme", theme,
+        "--target", target,
         "--common-names",
         "--galactic-equator",
         "--show-variables",
@@ -166,30 +176,33 @@ def main() -> None:
         console(f"Cleared output folder: {out_dir}")
 
     command_count = 0
-    for page_size in args.page_sizes:
-        for theme in args.themes:
-            for chart_type, ra, dec, name_suffix, extra_args in CHART_SPECS:
-                command = build_command(
-                    chart_type=chart_type,
-                    ra=ra,
-                    dec=dec,
-                    name_suffix=name_suffix,
-                    extra_args=extra_args,
-                    page_size=page_size,
-                    theme=theme,
-                    orientation=args.orientation,
-                    output_subdir=args.output_subdir,
-                    dpi=args.dpi,
-                    factor=args.factor,
-                )
-                console(f"Running: {' '.join(command)}")
-                command_count += 1
-                if not args.dry_run:
-                    subprocess.run(command, cwd=REPO_DIR, check=True)
+    for target in args.targets:
+        for page_size in args.page_sizes:
+            for theme in args.themes:
+                for chart_type, ra, dec, name_suffix, extra_args in CHART_SPECS:
+                    command = build_command(
+                        chart_type=chart_type,
+                        ra=ra,
+                        dec=dec,
+                        name_suffix=name_suffix,
+                        extra_args=extra_args,
+                        page_size=page_size,
+                        theme=theme,
+                        orientation=args.orientation,
+                        target=target,
+                        output_subdir=args.output_subdir,
+                        dpi=args.dpi,
+                        factor=args.factor,
+                    )
+                    console(f"Running: {' '.join(command)}")
+                    command_count += 1
+                    if not args.dry_run:
+                        subprocess.run(command, cwd=REPO_DIR, check=True)
 
     console(
         f"Generated {command_count} chart(s) for page sizes "
-        f"{', '.join(args.page_sizes)} and themes {', '.join(args.themes)} in {out_dir}"
+        f"{', '.join(args.page_sizes)}, themes {', '.join(args.themes)}, "
+        f"targets {', '.join(args.targets)} in {out_dir}"
     )
 
 

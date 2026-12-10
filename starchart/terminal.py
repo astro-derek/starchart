@@ -8,6 +8,12 @@ _LOG_FORMAT = "%(message)s"
 _progress_visible = False
 
 
+class _ConsoleHandler(logging.StreamHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        self.stream = sys.stderr
+        super().emit(record)
+
+
 def configure_logging(level: str = "INFO") -> logging.Logger:
     logger = logging.getLogger(LOGGER_NAME)
     numeric_level = getattr(logging, level.upper(), None)
@@ -18,7 +24,7 @@ def configure_logging(level: str = "INFO") -> logging.Logger:
     logger.propagate = False
 
     if not logger.handlers:
-        logger.addHandler(logging.StreamHandler())
+        logger.addHandler(_ConsoleHandler())
 
     formatter = logging.Formatter(_LOG_FORMAT)
     for handler in logger.handlers:

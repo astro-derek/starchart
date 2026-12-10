@@ -76,6 +76,13 @@ def parse_args() -> argparse.Namespace:
         help="Paper size to render (default: A4).",
     )
     parser.add_argument(
+        "--targets",
+        nargs="+",
+        choices=["print", "screen"],
+        default=["print"],
+        help="Render target profiles to generate (default: print).",
+    )
+    parser.add_argument(
         "--theme",
         choices=sorted(THEMES),
         default="dark",
@@ -105,9 +112,14 @@ def build_command(
     page_size: str,
     theme: str,
     orientation: str | None,
+    target: str,
 ) -> list[str]:
     effective_orientation = orientation or resolve_orientation_default(projection_name)
-    out_name = f"{page_size}__{effective_orientation}__{projection_name}__theme-{theme}__preset.png"
+    target_suffix = "" if target == "print" else f"__target-{target}"
+    out_name = (
+        f"{page_size}__{effective_orientation}__{projection_name}__theme-{theme}"
+        f"{target_suffix}__preset.png"
+    )
     out_path = OUTPUT_SUBDIR / out_name
     return [
         str(PYTHON),
@@ -119,6 +131,8 @@ def build_command(
         effective_orientation,
         "--theme",
         theme,
+        "--target",
+        target,
         "--common-names",
         "--galactic-equator",
         "--show-variables",
@@ -137,21 +151,23 @@ def main() -> None:
     review_dir = clear_review_dir()
     console(f"Cleared output folder: {review_dir}")
 
-    for projection_name, projection_args in PROJECTION_PRESETS.items():
-        star_label_mode = resolve_star_label_mode_default(projection_name)
-        command = build_command(
-            projection_name,
-            projection_args,
-            star_label_mode,
-            args.page_size,
-            args.theme,
-            args.orientation,
-        )
-        console(f"Running: {' '.join(command)}")
-        subprocess.run(command, cwd=REPO_DIR, check=True)
+    for target in args.targets:
+        for projection_name, projection_args in PROJECTION_PRESETS.items():
+            star_label_mode = resolve_star_label_mode_default(projection_name)
+            command = build_command(
+                projection_name,
+                projection_args,
+                star_label_mode,
+                args.page_size,
+                args.theme,
+                args.orientation,
+                target,
+            )
+            console(f"Running: {' '.join(command)}")
+            subprocess.run(command, cwd=REPO_DIR, check=True)
 
     console(
-        f"Generated {len(PROJECTION_PRESETS)} {args.theme} {args.page_size} projection preset "
+        f"Generated {len(PROJECTION_PRESETS) * len(args.targets)} {args.theme} {args.page_size} projection preset "
         f"chart(s) in {review_dir}"
     )
 
