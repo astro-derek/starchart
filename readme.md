@@ -51,7 +51,13 @@ python -m starchart.web
 
 Open the URL printed in the terminal. Starchart uses port 8000 when available and lets the operating system choose a free port if 8000 is in use. Use `--port 8001` for a fixed port or `--port 0` to always choose an available port.
 
-The server binds to `127.0.0.1` and accepts localhost Host and Origin headers. A reverse proxy serving an HTTPS hostname, including a named Tailscale Service, requires Starchart to allow that exact host and origin. Use a fixed local port for a persistent proxy target.
+The server binds to `127.0.0.1`. For a reverse proxy such as a named Tailscale Service, pass its exact HTTPS origin and use the same fixed local port as the proxy target.
+
+```bash
+python -m starchart.web --port 8001 --public-origin https://starchart.example.ts.net
+```
+
+Replace the example hostname with the Service URL from Tailscale. Limit proxy access to trusted users who should be able to browse the saved charts and run renders.
 
 The form opens with A4 screen settings for a dark Mollweide chart. The preview opens the latest saved browser render, or generates a chart using those defaults on the first visit. Expand the settings sections to configure projection, output, layers, labels, fonts and catalogue options. Automatic fields follow the renderer's defaults for the selected presets. To centre a chart on a catalogue match, enter a search term and clear **Search without rendering**.
 

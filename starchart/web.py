@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import math
+import re
 import shutil
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,7 +16,7 @@ from itertools import count
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 from starchart.app import render_chart
 from starchart.catalog import DATA_DIR, TYCHO2_MAIN_FILENAME, runtime_catalog_path
@@ -239,10 +240,19 @@ def render_request(values: dict, output_directory: Path) -> dict:
 
 
 class ChartServer(ThreadingHTTPServer):
-    def __init__(self, port: int, output_directory: Path):
+    def __init__(self, port: int, output_directory: Path, public_origin: str | None = None):
         super().__init__(("127.0.0.1", port), ChartHandler)
         self.output_directory = output_directory
         self.render_lock = Lock()
+        self.allowed_origins = {
+            host: f"http://{host}"
+            for host in (f"127.0.0.1:{self.server_port}", f"localhost:{self.server_port}")
+        }
+        if public_origin:
+            host = urlsplit(public_origin).netloc
+            self.allowed_origins[host] = public_origin
+            if ":" not in host:
+                self.allowed_origins[f"{host}:443"] = public_origin
 
     # Allow in-flight renders to finish on shutdown.
     daemon_threads = False
@@ -251,9 +261,8 @@ class ChartServer(ThreadingHTTPServer):
 class ChartHandler(BaseHTTPRequestHandler):
     server: ChartServer
 
-    def allowed_host(self) -> bool:
-        port = self.server.server_port
-        return self.headers.get("Host") in {f"127.0.0.1:{port}", f"localhost:{port}"}
+    def expected_origin(self) -> str | None:
+        return self.server.allowed_origins.get(self.headers.get("Host", "").lower())
 
     def send_content(self, status: int, content_type: str, length: int) -> None:
         self.send_response(status)
@@ -283,8 +292,10 @@ class ChartHandler(BaseHTTPRequestHandler):
             shutil.copyfileobj(stream, self.wfile)
 
     def do_GET(self) -> None:
-        if not self.allowed_host():
-            self.send_json(HTTPStatus.FORBIDDEN, {"error": "Use the local Starchart address."})
+        if self.expected_origin() is None:
+            self.send_json(
+                HTTPStatus.FORBIDDEN, {"error": "This Starchart host is not configured."}
+            )
         elif self.path in STATIC_FILES:
             filename, content_type = STATIC_FILES[self.path]
             self.send_file(ASSETS / filename, content_type)
@@ -303,8 +314,9 @@ class ChartHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         origin = self.headers.get("Origin")
-        if not self.allowed_host() or origin not in {None, f"http://{self.headers.get('Host')}"}:
-            self.send_json(HTTPStatus.FORBIDDEN, {"error": "Use the local Starchart address."})
+        expected = self.expected_origin()
+        if expected is None or origin not in {None, expected}:
+            self.send_json(HTTPStatus.FORBIDDEN, {"error": "This Starchart origin is not allowed."})
             return
         if self.path != "/api/render":
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "Page not found."})
@@ -339,15 +351,28 @@ class ChartHandler(BaseHTTPRequestHandler):
         self.send_json(status, result)
 
 
-def bind_server(port: int | None) -> ChartServer:
+def parse_public_origin(value: str) -> str:
+    match = re.fullmatch(r"https://([a-z0-9.-]+)(?::([0-9]{1,5}))?/?", value, re.IGNORECASE)
+    if not match or (match[2] is not None and not 1 <= int(match[2]) <= 65535):
+        raise argparse.ArgumentTypeError("use an HTTPS hostname, with an optional port")
+    host = match[1].lower().rstrip(".")
+    if not host or any(
+        not part or part.startswith("-") or part.endswith("-") for part in host.split(".")
+    ):
+        raise argparse.ArgumentTypeError("use a valid HTTPS hostname")
+    port = int(match[2]) if match[2] else 443
+    return f"https://{host}" if port == 443 else f"https://{host}:{port}"
+
+
+def bind_server(port: int | None, public_origin: str | None = None) -> ChartServer:
     if port is not None:
-        return ChartServer(port, OUTPUT_DIR)
+        return ChartServer(port, OUTPUT_DIR, public_origin)
     try:
-        return ChartServer(8000, OUTPUT_DIR)
+        return ChartServer(8000, OUTPUT_DIR, public_origin)
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
-    return ChartServer(0, OUTPUT_DIR)
+    return ChartServer(0, OUTPUT_DIR, public_origin)
 
 
 def main() -> None:
@@ -357,8 +382,13 @@ def main() -> None:
         type=int,
         help="local port (8000 if free, otherwise a free port; 0 always picks a free port)",
     )
+    parser.add_argument(
+        "--public-origin",
+        type=parse_public_origin,
+        help="HTTPS origin to allow through a local reverse proxy",
+    )
     args = parser.parse_args()
-    with bind_server(args.port) as server:
+    with bind_server(args.port, args.public_origin) as server:
         print(f"Starchart is available at http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
